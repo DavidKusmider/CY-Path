@@ -6,9 +6,7 @@ import javafx.scene.input.MouseButton;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.StackPane;
-import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
-import javafx.scene.shape.Line;
 import javafx.scene.shape.Rectangle;
 import javafx.scene.shape.Shape;
 import presentation.CYPathFX;
@@ -69,25 +67,12 @@ public class ClickAddBorderControl implements EventHandler<MouseEvent> {
 			// If a fence is selected (highlighted)
 			if(this.getCyPathFX().getPrevHighlightedFencesList() != null){
 				if (this.getGame().getBoard().placeFence(this.getGame().getCurrentPawnIndex(), fence)) {
-					// Add fence to the gridPane
-					for (Line l : this.getCyPathFX().getPrevHighlightedFencesList()) {
-						l.setStroke(Color.BLACK);
-						l.toFront();
-					}
-					// Clear the prevHighlightedFencesList so that the color isn't removed when the mouse is moved in the next round
-					this.getCyPathFX().getPrevHighlightedFencesList().clear();
+					// Draw the fences of the board, and not the highlighted lines: there is none if the mouse didn't move
+					this.getCyPathFX().drawFences(this.getCyPathFX().getGPane());
+					new HoverBorderControl(this.getCyPathFX(), this.getFence()).resetHighlightedFences(this.getCyPathFX());
 
-					this.getGame().setIsEndTurn(true);
-					//We wait the beginning of the next turn
-					while (this.getGame().getIsEndTurn()) {
-						try {
-							Thread.sleep(100); //Wait 100 milliseconds before checking again
-						} catch (InterruptedException ev) {
-							Thread.currentThread().interrupt();
-						}
-					}
-					//update button
-					this.getActionButton().fire();
+					this.getGame().nextTurn();
+					this.getCyPathFX().startTurnDisplay();
 				} else {
 					System.out.println("The fence can't be placed here (Starting point:" + fence.getStart() + ").\nTry again.");
 				}
@@ -125,15 +110,8 @@ public class ClickAddBorderControl implements EventHandler<MouseEvent> {
 				
 				this.getCyPathFX().addCircleToCell(this.getCyPathFX().getGPane(), rowIndex, columnIndex, pawn.getColor());
 				//the information is transmitted to the terminal
-				this.getGame().setIsEndTurn(true);
-				//We wait the beginning of the next turn
-				CYPathFX.checkEndTurn(this.getGame());
-
-				//update button
-				this.getActionButton().fire();
-				if (!(this.getActionButton().getText().equals("Place fence"))) {
-					this.getActionButton().fire();
-				}
+				this.getGame().nextTurn();
+				this.getCyPathFX().startTurnDisplay();
 			}
 		} catch (IncorrectPawnIndexException err) {
 			throw err;

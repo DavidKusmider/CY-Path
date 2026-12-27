@@ -16,7 +16,6 @@ import java.util.HashMap;
 
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
-import javafx.concurrent.Task;
 
 /**
  * Current game launched in window mode with JavaFX
@@ -32,19 +31,9 @@ public class GameFX extends GameAbstract {
     private StringProperty action;
 
     /**
-     * A boolean indicating if it is the end of the turn.
-     */
-    private boolean isEndTurn;
-
-    /**
      * The BooleanProperty indicating if it is the end of the game.
      */
     private BooleanProperty isEndGame;
-
-    /**
-     * Task associated to this game
-     */
-    private Task<Void> task;
 
    /**
 	 * Create a GameFX object by giving all of its attributes
@@ -63,9 +52,7 @@ public class GameFX extends GameAbstract {
     public GameFX(Player[] players, int nbMaxTotalFences, int nbRows, int nbCols, HashMap<Integer,Player> playersPawnIndex, int fenceLength) throws InvalidNumberOfPlayersException, PlayersPawnMapInvalidException, InvalidBoardSizeException, InvalidFenceLengthException  {
         super(players, nbMaxTotalFences, nbRows, nbCols, playersPawnIndex, fenceLength);
         this.action = new SimpleStringProperty("Place fence");
-        this.isEndTurn = false;
         this.isEndGame = new SimpleBooleanProperty(false);
-        this.task = null;
     }
 
 	/**
@@ -86,9 +73,7 @@ public class GameFX extends GameAbstract {
     public GameFX(Player[] players, int nbMaxTotalFences, int nbRows, int nbCols, HashMap<Integer,Player> playersPawnIndex, Pawn[] pawns, int currentPlayerIndex, int fenceLength) throws InvalidNumberOfPlayersException, PlayersPawnMapInvalidException, InvalidBoardSizeException, InvalidFenceLengthException  {
         super(players, nbMaxTotalFences, nbRows, nbCols, playersPawnIndex, pawns, currentPlayerIndex, fenceLength);
         this.action = new SimpleStringProperty("Place fence");
-        this.isEndTurn = false;
         this.isEndGame = new SimpleBooleanProperty(false);
-        this.task = null;
     }
 
     /**
@@ -111,23 +96,6 @@ public class GameFX extends GameAbstract {
 		this.action.set(a);
 	}
 
-    /**
-     * Gets the current state indicating if it is the end of the turn.
-     * @return True if it is the end of the turn, false otherwise.
-     */
-    public boolean getIsEndTurn() {
-        return this.isEndTurn;
-    }
-
-    /**
-     * Sets the state indicating if it is the end of the turn.
-     * @param isEndTurn True if it is the end of the turn, false otherwise.
-     */
-    public void setIsEndTurn(boolean isEndTurn) {
-        this.isEndTurn = isEndTurn;
-    }
-
-
 	/**
 	 * Get the value if it's the end of a game
 	 * @return True if the game ended, false otherwise
@@ -146,65 +114,33 @@ public class GameFX extends GameAbstract {
 	}
 
     /**
-     * Get the task associated to this game
-     * 
-     * @return The task
+     * Launch the game: announce the first turn. Then the interface calls nextTurn after each action
      */
-    
-    public Task<Void> getTask() {
-        return task;
+    @Override
+    public void launch() {
+        announceTurn();
     }
 
     /**
-     * Change the task associated to this game
-     * @param task New task
-     * @throws InvalidTaskException If the task given is null
+     * End the turn of the current player. If there is a winner the game ends, otherwise the next player is announced
      */
-
-    public void setTask(Task<Void> task) throws InvalidTaskException {
-        if(task == null) {
-            throw new InvalidTaskException();
-        }
-        this.task = task;
-    }
-
-    /**
-     * Launch the current game for window mode
-     * 
-     * @throws Exception If the game could not be launched or if a round was invalid
-     */
-
-     public void launch() throws Exception {
-        Pawn currentPawn = null;
-
-        while(!this.getIsEndGame().getValue()) {
-            this.getBoard().displayBoard(DisplayType.NO_COORD);
-
-            System.out.println("Turn of player: " + this.getCurrentPlayer());
-
-			this.setChanged();
-			this.notifyObservers(this.getCurrentPawnIndex());
-			currentPawn = this.getCurrentPawn();
-
-            this.setIsEndTurn(false);
-            while (!this.getIsEndTurn()) {
-                try {
-                    Thread.sleep(100); //Wait 100 milliseconds before checking again
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
-                if(this.getTask().isCancelled()){
-                    return;
-                }
-            }
-
-            //If button set Move
-            if("Move".equals(this.getAction().get())){
-                System.out.println("Move in : " + currentPawn.getPosition());
-            } else if("Place fence".equals(this.getAction().get())) {
-                System.out.println("Fence have been placed");
-            }
+    public void nextTurn() {
+        this.getBoard().clearCurrentPossibleMoves();
+        if(this.getBoard().getWinner() != -1) {
+            this.getIsEndGame().set(true);
+        } else {
             this.endPlayerTurn();
+            announceTurn();
         }
+    }
+
+    /**
+     * Tell the observers and the terminal who the current player is
+     */
+    private void announceTurn() {
+        this.getBoard().displayBoard(DisplayType.NO_COORD);
+        System.out.println("Turn of player: " + this.getCurrentPlayer());
+        this.setChanged();
+        this.notifyObservers(this.getCurrentPawnIndex());
     }
 }

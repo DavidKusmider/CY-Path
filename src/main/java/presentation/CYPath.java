@@ -13,6 +13,7 @@ import abstraction.LoadDataFromJSONFile;
 import abstraction.Player;
 
 import java.util.HashMap;
+import java.util.NoSuchElementException;
 import java.util.Scanner;
 
 /**
@@ -111,9 +112,7 @@ public class CYPath {
             }
 
             game = new GameConsole(players, loadDataObject.getMaxNbFences(), loadDataObject.getRows(), loadDataObject.getColumns(), playersPawnIndex, loadDataObject.getPawns(), loadDataObject.getCurrentPawnIndex(), 2);
-            for(Fence f : loadDataObject.getListFences()){
-                game.getBoard().addFenceToData(f);
-            }
+            game.getBoard().restoreFences(loadDataObject.getListFences());
 
             System.out.println("Game successfully loaded");
             return game;
@@ -126,18 +125,37 @@ public class CYPath {
      * Main method
      * Launch the game in console mode or window mode
      * 
-     * @param args Command line arguments
+     * @param args Command line arguments: "window" or "console" to choose the mode without being asked
      */
 
     public static void main(String[] args) {
-        // Initialize game
         System.out.println("Welcome to CY-Path.\n");
-        String line = "";
-        do{
+        try {
+            play(args);
+        } catch (NoSuchElementException e) {
+            // The input was closed (Ctrl+D, or the end of a file sent to the program)
+            System.out.println("End of the input, the game is closed.");
+        }
+        CYPath.scanner.close();
+    }
+
+    /**
+     * Ask for the display mode if it isn't given, and play until the user exits
+     * 
+     * @param args Command line arguments
+     */
+
+    private static void play(String[] args) {
+        String line = args.length > 0 ? args[0].toUpperCase() : "";
+        while(!line.matches("W(INDOW)?") && !line.matches("C(ONSOLE)?")) {
             System.out.println("Type 'c' if you want to play in console mode or in a window with visuals 'w'");
-            line = CYPath.scanner.nextLine();
-            line = line.toUpperCase();
-        } while(!line.matches("W(INDOW)?") && !line.matches("C(ONSOLE)?"));
+            if(!CYPath.scanner.hasNextLine()) {
+                // There is no terminal, for instance when the jar is opened with a double click
+                line = "W";
+            } else {
+                line = CYPath.scanner.nextLine().toUpperCase();
+            }
+        }
 
         if(line.matches("W(INDOW)?")){
             // Display mode
@@ -161,11 +179,12 @@ public class CYPath {
                         game = createNewGame();
                     }
                     game.launch();
+                } catch (NoSuchElementException e) {
+                    throw e;
                 } catch (Exception e) {
                     System.out.println("Game could not be launched\n"+e);
                 }
             } while(askIfRestartGame());
         }
-        CYPath.scanner.close();
     }
 }

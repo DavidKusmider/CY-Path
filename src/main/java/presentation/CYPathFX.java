@@ -18,8 +18,6 @@ import control.*;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.collections.ObservableList;
-import javafx.concurrent.Service;
-import javafx.concurrent.Task;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
@@ -98,11 +96,6 @@ public class CYPathFX extends Application {
      * The Text object representing the fence counter.
      */
     private Text fenceCounter;
-
-    /**
-     * The service used to run the game behind the graphical interface
-     */
-    private Service<Void> service;
 
     /**
      * The primary stage of the application.
@@ -218,7 +211,6 @@ public class CYPathFX extends Application {
         this.setNewGameMenuScene(null);
         this.setGameScene(null);
         this.setPrimaryStage(primaryStage);
-        this.setService(null);
         this.setFenceCounter(new Text("0"));
         this.setContinueGameButton(new Button("Continue"));
         this.getContinueGameButton().getStyleClass().add("menu-button");
@@ -415,40 +407,6 @@ public class CYPathFX extends Application {
             throw new GameNotInitializedException();
         }
 
-        //Create a thread to run in the terminal
-        if(this.getService() == null) {
-            this.setService(new Service<Void>(){
-                @Override
-                protected Task<Void> createTask() {
-                    Task<Void> task = new Task<Void>(){
-                        @Override
-                        protected Void call() throws Exception {
-                            try {
-                                CYPathFX.this.getGame().setTask(this);
-                                CYPathFX.this.getGame().launch();
-                            } catch(Exception e) {
-                                throw e;
-                            }
-                            return null;
-                        }
-                    };
-                    
-                    task.exceptionProperty().addListener((observable, oldValue, newValue) ->  {
-                        if(newValue != null) {
-                            Exception e = (Exception) newValue;
-                            System.err.println(e);
-                            System.exit(-1);
-                        }
-                    });
-                    
-                    return task;
-                }
-            });
-            this.getService().start();
-        } else {
-            this.getService().restart();
-        }
-        
         BorderPane rootGameScene = new BorderPane();
         
         Button goBack = new Button("Main Menu");
@@ -463,16 +421,9 @@ public class CYPathFX extends Application {
         this.setGameSkipTurnButton(new Button("Skip"));
         this.getGameSkipTurnButton().setVisible(false);
         this.getGameSkipTurnButton().setOnAction(e -> {
-            this.getGame().setIsEndTurn(true);
             this.getGameSkipTurnButton().setVisible(false);
-
-            checkEndTurn(this.getGame());
-
-            //update button
-            this.getActionButton().fire();
-            if (!(this.getActionButton().getText().equals("Place fence"))) {
-                this.getActionButton().fire();
-            }
+            this.getGame().nextTurn();
+            startTurnDisplay();
         });
         
         HBox buttonsHBox = new HBox();
@@ -512,27 +463,21 @@ public class CYPathFX extends Application {
         CurrentPlayerTextControl currentPlayerTextControl = new CurrentPlayerTextControl(this.getGame(), currentPlayerText);
         this.getGame().addObserver(currentPlayerTextControl);
         buttonsHBox.getChildren().add(currentPlayerText);
-        //We click on the button two times for update the first player action
-        this.getActionButton().fire();
-        this.getActionButton().fire();
+        this.getGame().launch();
+        startTurnDisplay();
     }
 
     /**
-     * Check if the turn ends and check if it's the end of the game
-     * @param game Current game
+     * Prepare the window for the current turn: the player starts in move mode and sees the possible moves
      */
-    public static void checkEndTurn(GameFX game) {
-        while (game.getIsEndTurn()) {
-            try {
-                Thread.sleep(100); //Wait 100 milliseconds before checking again
-            } catch (InterruptedException ev) {
-                Thread.currentThread().interrupt();
-            }
+    public void startTurnDisplay() {
+        this.resetPossibleCells(this.getGame().getCurrentPawnIndex());
+        if(this.getGame().getIsEndGame().get()) {
+            return;
         }
-
-        if(game.getBoard().getWinner() != -1){
-            game.getIsEndGame().setValue(true);
-        }
+        // The text of the button is the action that it starts, so a click on "Move" opens the move mode
+        this.getActionButton().setText("Move");
+        this.getActionButton().fire();
     }
 
     /**
@@ -679,7 +624,7 @@ public class CYPathFX extends Application {
         }
 
         // Add fences to board (after loading a game from a save)
-        addFencesToBoard(gPane);
+        drawFences(gPane);
         return gPane;
     }
 
@@ -687,7 +632,7 @@ public class CYPathFX extends Application {
      * Add a fence on the board show the player graphical interface made with JavaFX
      * @param gPane Grid shown to the player
      */
-    private void addFencesToBoard(GridPane gPane){
+    public void drawFences(GridPane gPane){
         for(Fence f : this.getGame().getBoard().getFencesArray()) {
             Point pStartFenceGPaneCoord = new Point(f.getStart().getX()*2,f.getStart().getY()*2);
             Point pEndFenceGPaneCoord = new Point(f.getEnd().getX()*2,f.getEnd().getY()*2);
@@ -827,7 +772,7 @@ public class CYPathFX extends Application {
         try {
             possibleMoves = this.getGame().getBoard().listPossibleMoves(this.getGame().getBoard().getPawn(pawnId).getPosition());
 
-            if(possibleMoves.isEmpty() && !this.getGame().getIsEndTurn()){
+            if(possibleMoves.isEmpty()){
                 showPopupWindow(this.getPrimaryStage());
                 this.getGameSkipTurnButton().setVisible(true);
             }
@@ -915,7 +860,7 @@ public class CYPathFX extends Application {
     /**
      * Load a game from a file
      */
-    private void loadGame()  {
+    private void loadGame() {
         FileChooser fileChooser = new FileChooser();
         fileChooser.setTitle("Select a file");
         fileChooser.getExtensionFilters().addAll(new ExtensionFilter("All Files", "*.json"));
@@ -926,32 +871,41 @@ public class CYPathFX extends Application {
 
         
         if(file != null) {
-            LoadDataFromJSONFile loadDataObject = new LoadDataFromJSONFile();
-            Alert alert = null;
-            try {
-                loadDataObject.load(file.getAbsolutePath());
-                HashMap<Integer,Player> playersPawnIndex = new HashMap<Integer,Player>(4);
-                Player[] players = new Player[loadDataObject.getPawns().length];
-                for(int i=0; i<players.length; i++) {
-                    players[i] = new Player("Player"+i);
-                    playersPawnIndex.put(i, players[i]);
-                }
+            loadGame(file);
+        }
+    }
 
-                this.setGame(new GameFX(players, loadDataObject.getMaxNbFences(), loadDataObject.getRows(), loadDataObject.getColumns(), playersPawnIndex, loadDataObject.getPawns(), loadDataObject.getCurrentPawnIndex(), 2));
-                for(Fence f : loadDataObject.getListFences()){
-                    this.getGame().getBoard().addFenceToData(f);
-                }
-
-                alert = new Alert(AlertType.INFORMATION);
-                alert.setContentText("Game successfully loaded");
-                alert.showAndWait();
-                this.createGameScene();
-                this.goToGameScene();
-            } catch (Exception e) {
-                alert = new Alert(AlertType.ERROR);
-                alert.setContentText("Error while loading the game.\n"+e);
-                alert.showAndWait();
+    /**
+     * Load the game of a file, and show it. If the file is incorrect, an error is shown and the game in progress is kept
+     * 
+     * @param file File chosen by the user
+     */
+    public void loadGame(File file) {
+        LoadDataFromJSONFile loadDataObject = new LoadDataFromJSONFile();
+        Alert alert = null;
+        try {
+            loadDataObject.load(file.getAbsolutePath());
+            HashMap<Integer,Player> playersPawnIndex = new HashMap<Integer,Player>(4);
+            Player[] players = new Player[loadDataObject.getPawns().length];
+            for(int i=0; i<players.length; i++) {
+                players[i] = new Player("Player"+i);
+                playersPawnIndex.put(i, players[i]);
             }
+
+            GameFX loadedGame = new GameFX(players, loadDataObject.getMaxNbFences(), loadDataObject.getRows(), loadDataObject.getColumns(), playersPawnIndex, loadDataObject.getPawns(), loadDataObject.getCurrentPawnIndex(), 2);
+            loadedGame.getBoard().restoreFences(loadDataObject.getListFences());
+            // The game in progress is only replaced when the whole file is correct
+            this.setGame(loadedGame);
+
+            alert = new Alert(AlertType.INFORMATION);
+            alert.setContentText("Game successfully loaded");
+            alert.showAndWait();
+            this.createGameScene();
+            this.goToGameScene();
+        } catch (Exception e) {
+            alert = new Alert(AlertType.ERROR);
+            alert.setContentText("Error while loading the game.\n"+e);
+            alert.showAndWait();
         }
     }
 
@@ -970,18 +924,29 @@ public class CYPathFX extends Application {
         File file = fileChooser.showSaveDialog(this.getPrimaryStage());
         
         if(file != null) {
-            SaveDataInJSONFile saveDataObject = new SaveDataInJSONFile(this.getGame().getBoard().getNbRows(), this.getGame().getBoard().getNbCols(), this.getGame().getBoard().getFencesArray(), this.getGame().getNbMaxTotalFences(), this.getGame().getBoard().getPawnsArray(), this.getGame().getCurrentPawnIndex());
-            Alert alert = null;
-            try {
-                saveDataObject.save(file, true);
-                alert = new Alert(AlertType.INFORMATION);
-                alert.setContentText("Game saved");
-                alert.showAndWait();
-            } catch (Exception e) {
-                alert = new Alert(AlertType.ERROR);
-                alert.setContentText("Error while saving the game.\n"+e);
-                alert.showAndWait();
-            }
+            saveGame(file);
+        }
+    }
+
+    /**
+     * Save the game in a file, and tell the user if it worked
+     * 
+     * @param file File chosen by the user
+     */
+    public void saveGame(File file) {
+        SaveDataInJSONFile saveDataObject = new SaveDataInJSONFile(this.getGame().getBoard().getNbRows(), this.getGame().getBoard().getNbCols(), this.getGame().getBoard().getFencesArray(), this.getGame().getNbMaxTotalFences(), this.getGame().getBoard().getPawnsArray(), this.getGame().getCurrentPawnIndex());
+        Alert alert = null;
+        try {
+            // Some systems don't add the extension. The dialog didn't ask to overwrite the new name, so it isn't overwritten
+            boolean hasExtension = file.getName().endsWith(".json");
+            saveDataObject.save(hasExtension ? file : new File(file.getPath()+".json"), hasExtension);
+            alert = new Alert(AlertType.INFORMATION);
+            alert.setContentText("Game saved");
+            alert.showAndWait();
+        } catch (Exception e) {
+            alert = new Alert(AlertType.ERROR);
+            alert.setContentText("Error while saving the game.\n"+e);
+            alert.showAndWait();
         }
     }
 
@@ -1055,23 +1020,6 @@ public class CYPathFX extends Application {
      */
     public void setFenceCounter(Text fenceCounter) {
         this.fenceCounter = fenceCounter;
-    }
-
-    /**
-     * Get the service used to run the game behind the graphical interface
-     * 
-     * @return Service associated to the game
-     */
-    public Service<Void> getService() {
-        return this.service;
-    }
-
-    /**
-     * Set the service used to run the game behind the graphical interface
-     * @param service New service associated to the game
-     */
-    public void setService(Service<Void> service) {
-        this.service = service;
     }
 
     /**
