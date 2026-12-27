@@ -84,7 +84,7 @@ public class GameConsole extends GameAbstract {
                     saveDataObject.save(fileName, true);
                     System.out.println("Game successfully saved");
                 } catch (Exception err) {
-                    System.err.println("Error: there was an error while saving the game and overwriting the file\n"+e.getMessage());
+                    System.err.println("Error: there was an error while saving the game and overwriting the file\n"+err.getMessage());
                 }
             } else {
                 System.out.println("Saving process cancelled");
@@ -141,8 +141,8 @@ public class GameConsole extends GameAbstract {
                 if(!isPawnPosValid) {
                     System.out.println("The pawn can't move here\nTry again.");
                 }
-            } catch (NumberFormatException ignored) {
-
+            } catch (NumberFormatException e) {
+                System.out.println("Please enter a whole number.");
             } catch (IncorrectPawnIndexException e) {
                 System.err.println("ERROR: Pawn index is incorrect. Check the number of players and the number of pawns and see if they are equals");
                 System.exit(-1);
@@ -189,8 +189,8 @@ public class GameConsole extends GameAbstract {
                 point = Point.choosePoint();
                 fence.setStart(point);
                 isFenceValid = this.getBoard().placeFence(this.getCurrentPawn().getId(), fence);
-            } catch (NumberFormatException ignored) {
-
+            } catch (NumberFormatException e) {
+                System.out.println("Please enter a whole number.");
             } catch (IncorrectPawnIndexException e) {
                 // If this exception is thrown the pawn ids are incorrect
                 System.err.println(e.getMessage());

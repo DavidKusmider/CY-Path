@@ -53,7 +53,7 @@ public class Pawn implements Cloneable{
     public Pawn(Point position, int id, int availableFences, Side startingSide, ColorPawn color, Board board, Player player){
         this.position = position;
         this.id = id;
-        this.availableFences = board.getGame().getNbMaxTotalFences() / board.getGame().getBoard().getNbPawns();
+        this.availableFences = availableFences;
         this.board = board;
         this.startingSide = startingSide;
         this.color = color;
@@ -257,8 +257,16 @@ public class Pawn implements Cloneable{
         return("{\nposition:"+this.getPosition()+",\n"+"id:"+this.getId()+",\n"+"availableFences:"+this.getAvailableFences()+",\n"+"startingSide:"+this.getStartingSide()+",\n"+"color:"+this.getColor()+",\n"+"}");
     }
 
+    /**
+     * Copy a pawn. The copy has its own position, and keeps the number of fences that remain
+     * 
+     * @return Copy of the pawn
+     */
+
+    @Override
     public Object clone() throws CloneNotSupportedException {
-        Pawn clone = new Pawn(this.getPosition(),this.getId(), this.getAvailableFences(), this.getStartingSide(), this.getColor(),this.getBoard(), this.getPlayer());
+        Pawn clone = (Pawn) super.clone();
+        clone.setPosition(new Point(this.getPosition()));
         return clone;
     }
 }

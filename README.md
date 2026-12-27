@@ -25,7 +25,7 @@ Quoridor can be played by either 2 or 4 players.
 - Java must be installed (was tested on Java 19.0.2)
 - JavaFX must be installed (JDK version) (was tested on 17.0.7)
 - Maven is required to compile (was tested on 3.9.2)
-- org.json and json-simple are required for saving and loading files
+- org.json is required for saving and loading files
 
 Change `19` to your JDK version in pom.xml at the line :
 `<java.version>19</java.version>`
@@ -36,7 +36,7 @@ Change `17.0.7` to your JavaFX version in pom.xml at the line :
 
 ## Compile and generate jar executable
 
-`mvn clean prepare-package jar:jar package` to create the executables .jar (CYPathStandalone has the .java of JavaFX classes inside it, but we still haven't checked if it's really standalone)
+`mvn clean prepare-package jar:jar package` to create the executables .jar (CYPathStandalone contains JavaFX and the other libraries, for the system that built it)
 
 or just `mvn clean prepare-package jar:jar` to create the not standalone executable .jar
 
@@ -53,6 +53,7 @@ or `java -jar target/CYPathStandalone.jar` : it may not work since it's not made
 ## How to play
 
 When you launch the application you can either press 'w' to open a JavaFX window or play in console mode by pressing 'c'.
+To skip this question, add `window` or `console` at the end of the command. Without a terminal, the window opens directly.
 
 ### In the JavaFX window
 
@@ -104,6 +105,10 @@ To play you must write in the console your answer when a question is asked. We h
     - Here we consider that (0,0) will place a fence going from (0,0) to (0,2) if it's vertical or (0,0) to (2,0) if it's horizontal. So the coordinates given here correspond to leftmost and uppermost point of the fence
 - If any of the given input are incorrect we ask the same question to the user over and over again
 - You can at the end of the game either restart or exit the program
+
+## Tests
+
+`mvn test` runs the tests of the rules and of the save files.
 
 ## Documentation
 

@@ -7,7 +7,6 @@ package abstraction;
  */
 
 import java.util.ArrayList;
-import java.util.Iterator;
 import java.util.regex.Pattern;
 import java.io.File;
 import java.io.FileNotFoundException;
@@ -20,17 +19,19 @@ import java.io.FileNotFoundException;
 
 import java.io.FileReader;
 import java.io.IOException;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
 /*
- * Importing classes from the org.json.simple package
+ * Importing classes from the org.json package
  */
 
-import org.json.simple.JSONArray;
-import org.json.simple.JSONObject;
-import org.json.simple.parser.JSONParser;
-import org.json.simple.parser.ParseException; 
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+import org.json.JSONTokener;
 
 /**
  * This class stores the elements of the current part in a .json file
@@ -39,6 +40,10 @@ import org.json.simple.parser.ParseException;
  */
 
 public class LoadDataFromJSONFile {
+	/**
+	 * Maximal size of a save file in bytes. The largest valid game is far smaller
+	 */
+	private static final long MAX_FILE_SIZE = 100_000;
 	/**
 	 * Number of rows
 	 */
@@ -178,8 +183,8 @@ public class LoadDataFromJSONFile {
 	 */
 
 	public static JSONObject getJSONObjectFromJSON(JSONObject obj, String key) throws SaveFileFormatInvalidException {
-		if(obj.get(key) instanceof JSONObject)
-			return (JSONObject) obj.get(key);
+		if(obj.opt(key) instanceof JSONObject)
+			return (JSONObject) obj.opt(key);
 		throw new SaveFileFormatInvalidException();
 	}
 
@@ -194,8 +199,8 @@ public class LoadDataFromJSONFile {
 	 */
 
 	public static int getIntegerFromJSON(JSONObject obj, String key, int minValue) throws SaveFileFormatInvalidException {
-		if(obj.get(key) instanceof Number) {
-			int value = ((Number) obj.get(key)).intValue();
+		if(obj.opt(key) instanceof Integer) {
+			int value = (Integer) obj.opt(key);
 			if(value >= minValue)
 				return value;
 		}
@@ -212,117 +217,151 @@ public class LoadDataFromJSONFile {
 	 */
 
 	public static String getStringFromJSON(JSONObject obj, String key) throws SaveFileFormatInvalidException {
-		if(obj.get(key) instanceof String)
-			return obj.get(key).toString();
+		if(obj.opt(key) instanceof String)
+			return (String) obj.opt(key);
 		throw new SaveFileFormatInvalidException();
 	}
 
 	/**
-	 * Procedure to load a game from a file save in the backup folder
-	 *
-	 * @param filePath Filepath of the file to load
-	 * @throws FileNotFoundException If the file name entered doesn't exist
-	 * @throws IOException If an I/O error occurs while reading the file
-	 * @throws ParseException If an error occurs while parsing the JSON data
-	 * @throws FileNameException If the file name entered is incorrect
-	 * @throws SaveFileFormatInvalidException If the file loaded is incorrect
+	 * Load the save file and check its content.
+	 * The file can be edited by hand, so nothing in it is trusted
+	 * 
+	 * @param filePath Path of the save file
+	 * @throws FileNotFoundException If the file doesn't exist
+	 * @throws IOException If the file can't be read
+	 * @throws FileNameException If the file name is incorrect
+	 * @throws SaveFileFormatInvalidException If the content isn't a valid game
 	 */
-	
-	public void load(String filePath) throws FileNotFoundException, IOException, ParseException, FileNameException, SaveFileFormatInvalidException  {			
+
+	public void load(String filePath) throws FileNotFoundException, IOException, FileNameException, SaveFileFormatInvalidException {
 		File file = new File(filePath);
 
-		if (!file.exists()) {
-			throw new FileNotFoundException("The file doesnt' exist");
+		if (!file.isFile()) {
+			throw new FileNotFoundException("The file doesn't exist");
 		}
 
-		if(!isFileNameValid(extractFileNameWithoutExtension(filePath))) {    
+		if(!isFileNameValid(extractFileNameWithoutExtension(filePath))) {
 			throw new FileNameException();
 		}
 
-		try {
-			JSONParser parser = new JSONParser();
-
-			JSONObject gameObjects = (JSONObject) parser.parse(new FileReader(filePath));
-
-			this.setRows(getIntegerFromJSON(gameObjects,"rows", 2));
-			this.setColumns(getIntegerFromJSON(gameObjects,"columns", 2));
-			this.setMaxNbFences(getIntegerFromJSON(gameObjects,"maxNbFences",0));
-			this.setCurrentPawnIndex(getIntegerFromJSON(gameObjects,"currentPawnIndex",0));
-
-			Object FencesObj = gameObjects.get("listFences");
-			if((FencesObj != null) && (FencesObj instanceof JSONArray)) { 
-				JSONArray listFencesJSON = (JSONArray) FencesObj;
-				Iterator<?> iteratorFence = listFencesJSON.iterator();
-				this.setListFences(new ArrayList<Fence>());
-				while(iteratorFence.hasNext()) {
-					Object iterFence = iteratorFence.next();
-					if (iterFence instanceof JSONObject) {
-						JSONObject fenceJSON = (JSONObject) iterFence;
-						String orientation = getStringFromJSON(fenceJSON, "orientation");
-
-						Point start = new Point(0,0);
-
-						JSONObject startJSON = getJSONObjectFromJSON(fenceJSON, "start");
-						start.setX(getIntegerFromJSON(startJSON, "x", 0));
-						start.setY(getIntegerFromJSON(startJSON, "y", 0));                
-
-						Point end = new Point(0,0);
-
-						JSONObject endJSON = getJSONObjectFromJSON(fenceJSON, "end");
-						end.setX(getIntegerFromJSON(endJSON, "x", 0));
-						end.setY(getIntegerFromJSON(endJSON, "y", 0));
-						
-						try {
-							this.getListFences().add(new Fence(Orientation.valueOf(orientation), start, end));
-						} catch (Exception e) {
-							// No value found for orientation in the enum Orientation
-							throw new SaveFileFormatInvalidException();
-						}
-					} else {
-						throw new SaveFileFormatInvalidException();
-					}
-				}
-			} else {
-				throw new SaveFileFormatInvalidException();
-			}
-
-			Object PawnsObj = gameObjects.get("listPawns");
-			if((PawnsObj != null) && (PawnsObj instanceof JSONArray)) { 
-				JSONArray listPawnsJSON = (JSONArray) PawnsObj;
-				Iterator<?> iteratorPawn = listPawnsJSON.iterator();
-				int size = listPawnsJSON.size();
-				this.setPawns(new Pawn[size]);
-				int i = 0;
-				while(iteratorPawn.hasNext()) {
-					Object iterPawn = iteratorPawn.next();
-					if (iterPawn instanceof JSONObject) {
-						JSONObject pawnJSON = (JSONObject) iterPawn;
-
-						int id = getIntegerFromJSON(pawnJSON, "id", 0);
-						String startingSide = getStringFromJSON(pawnJSON, "startingSide");
-						String color = getStringFromJSON(pawnJSON, "color");
-						JSONObject posJSON = getJSONObjectFromJSON(pawnJSON, "pos");
-						
-						Point pos = new Point(0,0);
-						pos.setX(getIntegerFromJSON(posJSON, "x", 0));
-						pos.setY(getIntegerFromJSON(posJSON, "y", 0));
-						
-						int nbRemainingFences = getIntegerFromJSON(pawnJSON, "nbRemainingFences", 0);
-
-						this.setPawn(i,new Pawn(id, Side.valueOf(startingSide), ColorPawn.valueOf(color), pos, nbRemainingFences));
-
-						i++;
-					} else {
-						throw new SaveFileFormatInvalidException();
-					}
-				}
-			} else {
-				throw new SaveFileFormatInvalidException();
-			}
-
-		} catch (Exception e) {
-			throw e;
+		if(file.length() > MAX_FILE_SIZE) {
+			throw new SaveFileFormatInvalidException();
 		}
+
+		try (Reader reader = new FileReader(file, StandardCharsets.UTF_8)) {
+			JSONObject gameObjects = new JSONObject(new JSONTokener(reader));
+
+			this.setRows(getIntegerFromJSON(gameObjects, "rows", 2));
+			this.setColumns(getIntegerFromJSON(gameObjects, "columns", 2));
+			this.setMaxNbFences(getIntegerFromJSON(gameObjects, "maxNbFences", 0));
+			this.setCurrentPawnIndex(getIntegerFromJSON(gameObjects, "currentPawnIndex", 0));
+
+			this.setListFences(new ArrayList<Fence>());
+			for(JSONObject fenceJSON : getListFromJSON(gameObjects, "listFences")) {
+				Orientation orientation = Orientation.valueOf(getStringFromJSON(fenceJSON, "orientation"));
+				this.getListFences().add(new Fence(orientation, getPointFromJSON(fenceJSON, "start"), getPointFromJSON(fenceJSON, "end")));
+			}
+
+			ArrayList<JSONObject> listPawnsJSON = getListFromJSON(gameObjects, "listPawns");
+			this.setPawns(new Pawn[listPawnsJSON.size()]);
+			for(int i=0; i<listPawnsJSON.size(); i++) {
+				JSONObject pawnJSON = listPawnsJSON.get(i);
+				this.setPawn(i, new Pawn(
+					getIntegerFromJSON(pawnJSON, "id", 0),
+					Side.valueOf(getStringFromJSON(pawnJSON, "startingSide")),
+					ColorPawn.valueOf(getStringFromJSON(pawnJSON, "color")),
+					getPointFromJSON(pawnJSON, "pos"),
+					getIntegerFromJSON(pawnJSON, "nbRemainingFences", 0)));
+			}
+		} catch (JSONException | IllegalArgumentException e) {
+			// It isn't JSON, or a side, a color or an orientation doesn't exist
+			throw new SaveFileFormatInvalidException();
+		}
+
+		checkPawns();
+	}
+
+	/**
+	 * Check that the pawns describe a game in progress.
+	 * The fences are checked by the board, when they are put back on it
+	 * 
+	 * @throws SaveFileFormatInvalidException If the number of pawns, or the data of one of them, is incorrect
+	 */
+
+	private void checkPawns() throws SaveFileFormatInvalidException {
+		int nbPawns = this.pawns.length;
+		boolean valid = (nbPawns == 2 || nbPawns == 4) && this.currentPawnIndex < nbPawns;
+
+		for(int i=0; valid && i<nbPawns; i++) {
+			Pawn pawn = this.pawns[i];
+			Point pos = pawn.getPosition();
+			valid = pawn.getId() == i
+				&& pawn.getStartingSide() == Side.values()[i]
+				&& pawn.getColor() == ColorPawn.values()[i]
+				&& pawn.getAvailableFences() <= this.maxNbFences
+				&& pos.getX() < this.columns && pos.getY() < this.rows
+				&& !isOnGoal(pawn);
+			for(int j=0; valid && j<i; j++) {
+				valid = !this.pawns[j].getPosition().equals(pos);
+			}
+		}
+
+		if(!valid) {
+			throw new SaveFileFormatInvalidException();
+		}
+	}
+
+	/**
+	 * Check if a pawn has already reached the side that makes it win
+	 * 
+	 * @param pawn Pawn checked
+	 * @return Boolean value equals to true if the pawn is on its goal
+	 */
+
+	private boolean isOnGoal(Pawn pawn) {
+		switch(pawn.getStartingSide()) {
+			case BOTTOM: return pawn.getPosition().getY() == 0;
+			case TOP: return pawn.getPosition().getY() == this.rows - 1;
+			case LEFT: return pawn.getPosition().getX() == this.columns - 1;
+			default: return pawn.getPosition().getX() == 0;
+		}
+	}
+
+	/**
+	 * Get a list of JSON objects associated to a key
+	 * 
+	 * @param obj JSON object read
+	 * @param key Key of the list
+	 * @return List of the JSON objects
+	 * @throws SaveFileFormatInvalidException If it isn't a list, or if one of its elements isn't an object
+	 */
+
+	private static ArrayList<JSONObject> getListFromJSON(JSONObject obj, String key) throws SaveFileFormatInvalidException {
+		if(!(obj.opt(key) instanceof JSONArray)) {
+			throw new SaveFileFormatInvalidException();
+		}
+		ArrayList<JSONObject> list = new ArrayList<JSONObject>();
+		for(Object element : (JSONArray) obj.opt(key)) {
+			if(!(element instanceof JSONObject)) {
+				throw new SaveFileFormatInvalidException();
+			}
+			list.add((JSONObject) element);
+		}
+		return list;
+	}
+
+	/**
+	 * Get a point associated to a key
+	 * 
+	 * @param obj JSON object read
+	 * @param key Key of the point
+	 * @return Point with positive coordinates
+	 * @throws SaveFileFormatInvalidException If a coordinate is missing or negative
+	 */
+
+	private static Point getPointFromJSON(JSONObject obj, String key) throws SaveFileFormatInvalidException {
+		JSONObject point = getJSONObjectFromJSON(obj, key);
+		return new Point(getIntegerFromJSON(point, "x", 0), getIntegerFromJSON(point, "y", 0));
 	}
 
 	/**

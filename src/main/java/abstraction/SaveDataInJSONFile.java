@@ -27,6 +27,7 @@ import java.io.IOException;
 
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 
 /*
@@ -204,13 +205,10 @@ public class SaveDataInJSONFile {
         File file = new File(filePath);
 
         if (file.exists()) {
-            try {
-                FileWriter fileWriter = new FileWriter(file);
+            try (FileWriter fileWriter = new FileWriter(file, StandardCharsets.UTF_8)) {
                 fileWriter.write(jsonObject.toString());
-                fileWriter.flush();
-                fileWriter.close();
             } catch (IOException e) {
-                throw new IOException("Error while reading or writing file");
+                throw new IOException("Error while reading or writing file", e);
             }
         } else {
             throw new FileNotFoundException("The file doesn't exist");
@@ -229,13 +227,13 @@ public class SaveDataInJSONFile {
      */
     
     public void save(String fileName, boolean doOverwrite) throws FileNameException, FileAlreadyExistsException, IOException, FileNotFoundException {
+        // The name comes from the user: without this check "../name" would write outside the folder of the saves
+        if(!isFileNameValid(fileName)) {
+            throw new FileNameException();
+        }
         Path folder = Paths.get(this.getDefaultFolderPath());
         Path filePath = folder.resolve(fileName+".json");
-        try {
-            save(filePath.toFile(), doOverwrite);
-        } catch(Exception e) {
-            throw e;
-        }
+        save(filePath.toFile(), doOverwrite);
     }
 
     /**
@@ -302,11 +300,9 @@ public class SaveDataInJSONFile {
             try {
                 // Check if the file doesn't already exist and if it does then we save the game
                 newFile = createFile(file.getParent(), file.getName());
-                FileWriter fileWriter = new FileWriter(newFile);
-
-                fileWriter.write(gameObjects.toString());
-                fileWriter.flush();
-                fileWriter.close();
+                try (FileWriter fileWriter = new FileWriter(newFile, StandardCharsets.UTF_8)) {
+                    fileWriter.write(gameObjects.toString());
+                }
             } catch (FileAlreadyExistsException e) {
                 if(doOverwrite){
                     // Another file has the same name but we overwrite it

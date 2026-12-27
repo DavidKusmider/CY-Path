@@ -202,7 +202,7 @@ public class Grid {
 			case TOP: return start.getY();
 			case BOTTOM: return this.getNbRows() - 1 - start.getY();
 			case LEFT: return start.getX();
-			case RIGHT: return this.getNbRows() - 1 - start.getX();
+			case RIGHT: return this.getNbCols() - 1 - start.getX();
 			default: return Integer.MAX_VALUE;
 		}
 	}

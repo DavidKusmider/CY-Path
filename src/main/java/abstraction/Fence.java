@@ -76,7 +76,7 @@ public class Fence {
 	 */
 
 	public Fence(Orientation orientation){
-		this(2, orientation, new Point(0,0),new Point(2,0));
+		this(2, orientation, new Point(0,0));
 	}
 
 	/**

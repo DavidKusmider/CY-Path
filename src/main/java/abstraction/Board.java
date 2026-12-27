@@ -239,7 +239,7 @@ public class Board {
 	 */
 
 	public boolean isCellOnTheBoard(Point point){
-		return point.getX() < this.getNbRows() && point.getX() >= 0 && point.getY() >= 0 && point.getY() < this.getNbCols();
+		return point.getX() < this.getNbCols() && point.getX() >= 0 && point.getY() >= 0 && point.getY() < this.getNbRows();
 	}
 
 	/**
@@ -577,7 +577,8 @@ public class Board {
 	}
 	
 	/** 
-	 * Move the given pawn to the given position if it can be moved there
+	 * Move the given pawn to the given position if it can be moved there.
+	 * Only the pawn whose turn it is can move
 	 * 
 	 * @param pawnId Pawn id of the pawn moved
 	 * @param newPawnPos New position of the pawn
@@ -592,8 +593,8 @@ public class Board {
 		}
 
 		try {
-			// Check if the new position is valid
-			if(this.isPawnPosValid(newPawnPos)) {
+			// Check if it's the turn of this pawn and if the new position is valid
+			if(this.isTurnOf(pawnId) && this.isPawnPosValid(newPawnPos)) {
 				this.getPawn(pawnId).setPosition(newPawnPos);
 				this.checkWin();
 				this.clearCurrentPossibleMoves();
@@ -608,7 +609,8 @@ public class Board {
 	}
 
 	/** 
-	 * Place a fence at the given position for the given pawn if it can be placed
+	 * Place a fence at the given position for the given pawn if it can be placed.
+	 * Only the pawn whose turn it is can place a fence, and it must have at least one left
 	 * 
 	 * @param pawnId Pawn id of the pawn that places a fence
 	 * @param fence Fence placed
@@ -622,18 +624,43 @@ public class Board {
 			return false;
 		}
 
-		if(this.isFencePositionValid(fence)) {
+		Pawn pawn = this.getPawn(pawnId);
+		if(this.isTurnOf(pawnId) && pawn.getAvailableFences() > 0 && this.isFencePositionValid(fence)) {
 			addFenceToData(fence);
-			try {
-				Pawn pawn = this.getPawn(pawnId);
-				pawn.decreaseAvailableFences();
-				this.clearCurrentPossibleMoves();
-			} catch (IncorrectPawnIndexException e) {
-				throw e;
-			}
+			pawn.decreaseAvailableFences();
+			this.clearCurrentPossibleMoves();
 			return true;
 		}
 		return false;
+	}
+
+	/**
+	 * Check if it's the turn of the given pawn
+	 * 
+	 * @param pawnId Pawn id checked
+	 * @return Boolean value equals to true if this pawn is the one that must play
+	 */
+
+	private boolean isTurnOf(int pawnId) {
+		return pawnId == this.getGame().getCurrentPawnIndex();
+	}
+
+	/**
+	 * Put the fences of a saved game back on the board.
+	 * A save file can be edited by hand, so each fence follows the same rules as a fence placed by a player
+	 * 
+	 * @param savedFences Fences read in the save file
+	 * @throws SaveFileFormatInvalidException If a fence has a wrong shape, is out of the board, overlaps another one or blocks a player
+	 */
+
+	public void restoreFences(List<Fence> savedFences) throws SaveFileFormatInvalidException {
+		for(Fence fence : savedFences) {
+			Fence expected = new Fence(this.getFenceLength(), fence.getOrientation(), fence.getStart());
+			if(!expected.getEnd().equals(fence.getEnd()) || !this.isFencePositionValid(expected)) {
+				throw new SaveFileFormatInvalidException();
+			}
+			this.addFenceToData(expected);
+		}
 	}
 
 	/** 
@@ -707,12 +734,12 @@ public class Board {
 						}
 						break;
 					case TOP:
-						if (this.getPawn(i).getPosition().getY() == this.getNbCols() - 1) {
+						if (this.getPawn(i).getPosition().getY() == this.getNbRows() - 1) {
 							this.setWinner(this.getPawn(i).getId());
 						}
 						break;
 					case LEFT:
-						if (this.getPawn(i).getPosition().getX() == this.getNbRows() - 1) {
+						if (this.getPawn(i).getPosition().getX() == this.getNbCols() - 1) {
 							this.setWinner(this.getPawn(i).getId());
 						}
 						break;
