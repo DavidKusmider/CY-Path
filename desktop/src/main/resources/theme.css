@@ -1,0 +1,79 @@
+/* Look of the desktop game. Each scene has its own three colors, the same as the modes of the web version */
+.root {
+    -cy-night: #17143D;
+    -cy-ink: #F7F7FF;
+    -cy-dark: #1B1947;
+    -cy-1: #99CCFF;
+    -cy-2: #9999FF;
+    -cy-3: #C7A6FF;
+    -fx-font-size: 14px;
+    -fx-focus-color: -cy-ink;
+    -fx-faint-focus-color: transparent;
+    -fx-background-color:
+        -cy-night,
+        radial-gradient(center 0% 0%, radius 75%, derive(-cy-1, -45%), transparent),
+        radial-gradient(center 100% 100%, radius 80%, derive(-cy-3, -45%), transparent);
+}
+
+.menu {
+    -cy-1: #D9F06A;
+    -cy-2: #8CF29A;
+    -cy-3: #6FDCC6;
+}
+
+.four {
+    -cy-1: #C59BFF;
+    -cy-2: #E48BE6;
+    -cy-3: #FF9AD0;
+}
+
+.title {
+    -fx-font-size: 58px;
+    -fx-font-weight: bold;
+    -fx-text-fill: -cy-ink;
+    -fx-padding: 48px 0 0 0;
+}
+
+.button {
+    -fx-font-weight: bold;
+    -fx-text-fill: -cy-dark;
+    -fx-background-radius: 10px;
+    -fx-background-insets: 0, 0 0 4 0;
+    -fx-background-color: derive(-cy-2, -35%), -cy-2;
+    -fx-padding: 8px 14px 12px 14px;
+    -fx-cursor: hand;
+}
+
+.button:hover {
+    -fx-background-color: derive(-cy-2, -35%), derive(-cy-2, 25%);
+}
+
+.button:focused {
+    -fx-background-color: -cy-ink, -cy-2;
+}
+
+.button:pressed {
+    -fx-background-insets: 2 0 0 0, 2 0 2 0;
+}
+
+.menu-button {
+    -fx-font-size: 18px;
+    -fx-pref-width: 230px;
+    -fx-min-height: 54px;
+}
+
+/* A button of the menu has the colors of the place it opens */
+#four-players-mode-button { -cy-2: #E48BE6; }
+#load-game-button { -cy-2: #FFB27A; }
+#new-game-button { -cy-2: #9999FF; }
+#exit-game-button, #go-back { -cy-2: #66DDE6; }
+
+.game-bar {
+    -fx-spacing: 8px;
+    -fx-padding: 8px 10px 8px 10px;
+}
+
+.game-bar Text {
+    -fx-fill: -cy-ink;
+    -fx-font-weight: bold;
+}
