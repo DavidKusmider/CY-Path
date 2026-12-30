@@ -7,7 +7,7 @@ The corridor game (Quoridor) in Java, in a browser or on the desktop.
 CY Path started as a student game written in Java with JavaFX. It now has two versions that share the same rules:
 
 - **Web**: two or four players on one screen, against the computer (three levels), or online with one or three friends. In English and in French.
-    - The board is a toy box in 3D that turns to the player who plays, the same one seen from above, or a stained glass in 2D lit by the pawn that plays. The "Display" panel changes it at any moment, and turns the animations off.
+    - The board is seen from above, behind a player like a toy box on a table (a button turns it to the next player), or as a stained glass in 2D lit by the pawn that plays. Three buttons change the view at any moment. The "Display" panel turns the animations off.
     - Each turn can have a time limit, and a finished game can be watched again, turn by turn.
 - **Desktop**: the JavaFX window and the console mode, for two or four players.
 

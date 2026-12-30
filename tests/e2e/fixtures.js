@@ -73,3 +73,6 @@ export async function almostWin(page) {
     await post('move', (await state(page)).moves.find(move => move.x !== 4));
   }
 }
+
+/** Choose how the board is seen: From above, Toy box or Stained glass */
+export const see = (page, view) => page.locator('.views').getByRole('button', { name: view }).click();

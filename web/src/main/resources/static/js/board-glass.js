@@ -23,11 +23,6 @@ export class GlassBoard extends BoardBase {
     super(host, shape('svg', { class: 'glass', 'aria-hidden': 'true' }), callbacks);
   }
 
-  /** This board never turns: the light already shows who plays */
-  get turns() {
-    return false;
-  }
-
   // ---- Things on the board ----
 
   build(state) {
@@ -169,9 +164,8 @@ export class GlassBoard extends BoardBase {
     await this.tween(900, () => {});
   }
 
-  /** The player of this browser is at the bottom */
   face() {
-    this.side = this.wantedSide();
+    this.side = this.options.side;
     this.window.setAttribute('transform', `rotate(${SIDES[this.side].quarter * 90} ${this.center.join(' ')})`);
   }
 

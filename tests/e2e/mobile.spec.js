@@ -1,4 +1,4 @@
-import { almostWin, display, expect, gameId, sidewaysOverflow, startGame, state, test, turn } from './fixtures.js';
+import { almostWin, expect, gameId, see, sidewaysOverflow, startGame, state, test, turn } from './fixtures.js';
 
 test('no page is wider than the phone', async ({ page }) => {
   page.expected = /404/;
@@ -20,7 +20,7 @@ test('no page is wider than the phone', async ({ page }) => {
 for (const view of ['Toy box', 'Stained glass']) {
   test(`${view}: a finger puts a fence down, turns it, then confirms`, async ({ page }) => {
     await startGame(page, 'Two players');
-    await display(page, view);
+    await see(page, view);
     await page.waitForTimeout(500);
     await page.getByRole('button', { name: 'Place a fence' }).tap();
     const box = await page.locator('#game-board').boundingBox();

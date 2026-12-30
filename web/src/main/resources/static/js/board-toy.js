@@ -1,4 +1,4 @@
-// Toy box: the board in 3D. It turns to the player who plays, or it's seen from above
+// The board in 3D: behind a player like a toy box on a table, or from above
 import * as THREE from '/vendor/three.js';
 import { BoardBase, SIDES, ease, hasMotion } from './board-base.js';
 
@@ -32,6 +32,10 @@ export class ToyBoard extends BoardBase {
     this.scene.add(this.world);
 
     new ResizeObserver(() => this.draw()).observe(host);
+    new IntersectionObserver(([{ isIntersecting }]) => {
+      this.isSeen = isIntersecting;
+      this.draw();
+    }).observe(host);
   }
 
   // ---- Things on the board ----
@@ -70,7 +74,8 @@ export class ToyBoard extends BoardBase {
     });
 
     this.pawns = state.pawns.map(pawn => {
-      const mesh = this.mesh(pawnShape(), plastic(pawnColor(pawn), { roughness: 0.35 }));
+      const material = plastic(pawnColor(pawn), { roughness: 0.35 });
+      const mesh = state.mode === 'cpu' && !pawn.name ? this.robot(material, pawn) : this.mesh(pawnShape(), material);
       mesh.position.set(this.x(pawn.x + 0.5), 0, this.z(pawn.y + 0.5));
       return mesh;
     });
@@ -98,6 +103,24 @@ export class ToyBoard extends BoardBase {
     mesh.castShadow = mesh.receiveShadow = true;
     this.world.add(mesh);
     return mesh;
+  }
+
+  /** The computer isn't a person, so it doesn't have the same pawn */
+  robot(material, pawn) {
+    const body = this.mesh(slab(0.54, 0.44, 0.34, 0.1).translate(0, 0.34, 0), material);
+    const part = (geometry, x, y, z, color) => {
+      const mesh = new THREE.Mesh(geometry, color ? new THREE.MeshBasicMaterial({ color }) : material);
+      mesh.position.set(x, y, z);
+      mesh.castShadow = !color;
+      body.add(mesh);
+    };
+    part(slab(0.46, 0.4, 0.34, 0.1), 0, 0.74, 0);
+    part(slab(0.06, 0.06, 0.18, 0.03), 0, 0.9, 0);
+    part(slab(0.14, 0.14, 0.14, 0.07), 0, 1.02, 0);
+    for (const x of [-0.1, 0.1]) part(slab(0.09, 0.03, 0.13, 0.015), x, 0.64, 0.205, '#fff');
+    // It looks at the edge that it wants to reach
+    body.rotation.y = { bottom: 0, right: 1, top: 2, left: 3 }[pawn.goal] * Math.PI / 2;
+    return body;
   }
 
   addFence(fence) {
@@ -157,7 +180,8 @@ export class ToyBoard extends BoardBase {
       color.lerp(new THREE.Color(dark ? night : '#fff'), dark ? 0.42 : 0.14);
       const raised = canMove && moves.some(move => move.x === x && move.y === y);
       if (raised) color.copy(player);
-      place.makeTranslation(this.x(x + 0.5), raised ? 0.07 : 0, this.z(y + 0.5));
+      const size = this.sizeOf(x, y);
+      place.makeScale(size, size, size).setPosition(this.x(x + 0.5), raised ? 0.07 : 0, this.z(y + 0.5));
       this.tiles.setMatrixAt(i, place);
       this.tiles.setColorAt(i, color);
     }
@@ -198,6 +222,29 @@ export class ToyBoard extends BoardBase {
 
   // ---- Movements ----
 
+  /** Size of a cell while the board is being built: they grow from the middle to the edges */
+  sizeOf(x, y) {
+    if (this.entered === undefined || this.entered >= 1) return 1;
+    const { cols, rows } = this.state;
+    const far = Math.hypot(x + 0.5 - cols / 2, y + 0.5 - rows / 2) / Math.hypot(cols / 2, rows / 2);
+    return Math.max(0.001, bounce(this.entered * 2.6 - far * 1.1));
+  }
+
+  async enter() {
+    await this.tween(1150, t => {
+      if (!this.state) return;
+      this.entered = t;
+      this.paint();
+      this.goals.forEach(goal => goal.scale.setScalar(Math.max(0.001, bounce(t * 2.6 - 1.1))));
+      this.pawns.forEach((pawn, i) => {
+        const fall = Math.min(1, Math.max(0, t * 2.4 - 1 - i * 0.12));
+        pawn.visible = fall > 0;
+        pawn.position.y = 5 * (1 - fall) ** 2;
+      });
+    });
+    this.entered = 1;
+  }
+
   hop(index, from, to) {
     const mesh = this.pawns[index];
     const far = Math.abs(from.x - to.x) + Math.abs(from.y - to.y) > 1;
@@ -231,6 +278,21 @@ export class ToyBoard extends BoardBase {
 
   // ---- Camera ----
 
+  /** On the main menu the camera swings slowly, and leans to the pointer */
+  get isAlive() {
+    return this.options.alive && this.isSeen && hasMotion();
+  }
+
+  lean(x) {
+    this.pointer = x;
+  }
+
+  swing() {
+    if (!this.isAlive) return 0;
+    this.leaning = (this.leaning ?? 0) + ((this.pointer ?? 0) - (this.leaning ?? 0)) * 0.05;
+    return Math.sin(performance.now() / 3800) * 0.13 + this.leaning * 0.22;
+  }
+
   /** From above the board is straight. Otherwise it's seen a bit from the side, so that every fence shows its face */
   wantedYaw() {
     const narrow = this.host.clientWidth < this.host.clientHeight * 1.25;
@@ -239,12 +301,13 @@ export class ToyBoard extends BoardBase {
 
   /** Put the camera at its place, without a movement */
   face() {
+    this.turning = null;
     this.camera = { yaw: this.wantedYaw(), tilt: this.options.above ? 1 : 0, height: 0 };
   }
 
-  /** Go behind the player who plays, by the shortest way */
+  /** Go to the side that is asked, by the shortest way */
   turn() {
-    this.side = this.wantedSide();
+    this.side = this.options.side;
     const from = { ...this.camera };
     const full = 2 * Math.PI;
     let angle = (((this.wantedYaw() - from.yaw) % full) + full) % full;
@@ -252,7 +315,9 @@ export class ToyBoard extends BoardBase {
     const tilt = this.options.above ? 1 : 0;
     if (Math.abs(angle) < 0.001 && tilt === from.tilt) return Promise.resolve();
     this.onTurn?.();
+    const turning = this.turning = {};
     return this.tween(TURN_TIME, t => {
+      if (turning !== this.turning) return; // Asked again before the end
       const s = ease(t);
       this.camera.yaw = from.yaw + angle * s;
       this.camera.tilt = from.tilt + (tilt - from.tilt) * s;
@@ -264,7 +329,8 @@ export class ToyBoard extends BoardBase {
   /** Put the camera as close as possible, with the whole board in the picture */
   aim() {
     const { cols, rows } = this.state;
-    const { eye, camera } = this;
+    const { eye } = this;
+    const camera = { ...this.camera, yaw: this.camera.yaw + this.swing() };
     const pitch = (0.7 + camera.height) + (Math.PI / 2 - 0.0005 - 0.7 - camera.height) * camera.tilt;
     const direction = new THREE.Vector3(Math.sin(camera.yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(camera.yaw) * Math.cos(pitch));
     const w = cols / 2 + RIM;
@@ -326,6 +392,12 @@ export class ToyBoard extends BoardBase {
 }
 
 // ---- Shapes ----
+
+/** From 0 to 1, a bit more than 1 on the way */
+function bounce(t) {
+  const p = Math.min(1, Math.max(0, t)) - 1;
+  return 1 + 2.7 * p ** 3 + 1.7 * p ** 2;
+}
 
 function pawnColor({ color }) {
   return getComputedStyle(document.documentElement).getPropertyValue(`--${color}`).trim();

@@ -30,7 +30,7 @@ export class BoardBase {
     this.target = null;
     this.busy = true;
     this.side = 'bottom';
-    this.options = { follow: true, above: false, mySide: 'bottom' };
+    this.options = { above: false, side: 'bottom', entrance: false, alive: false };
     this.tweens = new Set();
     this.queue = Promise.resolve();
     this.generation = 0;
@@ -84,9 +84,6 @@ export class BoardBase {
         this.paint();
         await this.celebrate(state.winner);
       } else {
-        // Without animations the board turns at once: leave the time to see what was played
-        if (!hasMotion() && !this.waiting && this.wantedSide() !== this.side) await new Promise(resolve => { setTimeout(resolve, 450); });
-        if (isOld()) return;
         const turning = this.turn();
         this.onTurn?.(); // The names change place with the board
         await turning;
@@ -94,9 +91,12 @@ export class BoardBase {
       if (isOld()) return;
     } else {
       this.build(state);
-      this.side = this.wantedSide();
+      this.side = this.options.side;
       this.settle();
       this.face();
+      if (this.options.entrance) await this.enter();
+      if (isOld()) return;
+      this.repaint(); // The colors of the page may still be fading to the ones of this mode
     }
     this.busy = false;
     this.paint();
@@ -108,6 +108,14 @@ export class BoardBase {
   get animates() {
     return hasMotion() && this.waiting < 2;
   }
+
+  /** True for a board that moves even when nothing happens */
+  get isAlive() {
+    return false;
+  }
+
+  /** Put the pieces on an empty board */
+  async enter() {}
 
   /** Run a movement. Without animations, only its end is shown */
   tween(time, step) {
@@ -142,19 +150,11 @@ export class BoardBase {
       for (const tween of this.tweens) tween.run(now);
       if (this.state) this.render();
       if (this.tweens.size) this.draw();
+      else if (this.isAlive) setTimeout(() => this.draw(), 25); // A slow camera doesn't need every picture
     });
   }
 
   // ---- Sides ----
-
-  /** Only the toy box turns. The other views stay still, with the player of this browser at the bottom */
-  get turns() {
-    return this.options.follow && !this.options.above;
-  }
-
-  wantedSide() {
-    return this.turns ? homeSide(this.state.pawns[this.state.current]) : this.options.mySide;
-  }
 
   setOptions(options) {
     Object.assign(this.options, options);

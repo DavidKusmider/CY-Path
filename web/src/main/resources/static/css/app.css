@@ -48,7 +48,17 @@ fieldset { min-width: 0; padding: 0; border: 0; }
 .link[aria-pressed="true"] { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: .35em; }
 
 .nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 0 1.5rem; }
-.brand { margin-right: auto; font-size: 1.375rem; font-weight: 700; text-decoration: none; }
+.symbols { position: absolute; width: 0; height: 0; }
+.brand { display: flex; align-items: center; gap: .65rem; margin-right: auto; font-size: 1.375rem; font-weight: 700; text-decoration: none; }
+
+/* How the board is seen. The buttons stay on the screen, so that the view changes in one click */
+.views { display: flex; padding: .25rem; border-radius: 1rem; background: color-mix(in srgb, var(--panel) 70%, transparent); }
+.views button, .view-turn { display: flex; align-items: center; gap: .5rem; padding: .45rem .8rem; border-radius: .8rem; font-size: var(--text-small); font-weight: 600; }
+.views svg, .view-turn svg { flex: none; width: 1.1rem; height: 1.1rem; fill: currentColor; }
+.views button[aria-pressed="true"] { color: var(--navy); background: var(--c2); }
+.views button:not([aria-pressed="true"]):hover, .view-turn:hover { background: var(--panel); }
+.view-turn:active svg { rotate: 90deg; }
+[data-motion="on"] .view-turn svg { transition: rotate .3s; }
 
 [data-color="yellow"] { --pawn: var(--yellow); }
 [data-color="blue"] { --pawn: var(--blue); }
@@ -85,15 +95,47 @@ fieldset { min-width: 0; padding: 0; border: 0; }
   min-height: max(34rem, calc(100svh - 6.5rem));
   padding-bottom: 2.5rem;
 }
-.hero .board { position: absolute; top: -1rem; right: calc(var(--edge) * -.5); width: calc(70% + var(--edge) * .5); height: calc(100% - 6.5rem); }
+.hero .board { position: absolute; top: -1.5rem; right: calc(var(--edge) * -.5); width: calc(70% + var(--edge) * .5); height: calc(100% - 8.5rem); }
 .intro { position: relative; align-self: center; width: fit-content; pointer-events: none; }
 .intro a { pointer-events: auto; }
 .intro h1 { font-size: clamp(3rem, 7.2vw, 6.5rem); font-weight: 800; line-height: .95; letter-spacing: -.04em; }
 .intro h1 span { display: block; }
+.intro h1 b { display: inline-block; font-weight: inherit; }
+.mark { display: block; width: clamp(3.5rem, 6vw, 5.25rem); margin-bottom: 1.1rem; overflow: visible; }
 .intro p { max-width: 16em; margin-top: 1.25rem; font-size: var(--text-large); }
 .continue { display: inline-block; margin-top: 1.25rem; font-weight: 700; text-underline-offset: .3em; }
 .modes { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); gap: 1rem; }
-.modes .toy { min-height: 3.75rem; font-size: 1.125rem; }
+.modes .toy { display: flex; flex-direction: column; justify-content: space-between; gap: .7rem; min-height: 7rem; padding: .9rem 1.1rem 1rem; font-size: 1.125rem; }
+.modes svg { width: 4.6rem; height: 3rem; overflow: visible; stroke: var(--navy); stroke-width: 2; stroke-linejoin: round; }
+.modes .yellow { fill: var(--yellow); }
+.modes .blue { fill: var(--blue); }
+.modes .red { fill: var(--red); }
+.modes .green { fill: var(--green); }
+.modes .box { fill: #fff6e3; }
+.modes .wave { fill: none; stroke-width: 3; stroke-linecap: round; }
+
+[data-motion="on"] {
+  /* The page arrives like a game that is put on a table: the board first, then the name and the buttons */
+  .mark { animation: land .6s .15s backwards; }
+  .escape { animation: escape 1.1s .75s cubic-bezier(.5, 0, .3, 1) backwards; }
+  .intro h1 b { animation: land .55s backwards; }
+  .intro h1 span:first-child b:nth-child(1) { animation-delay: .25s; }
+  .intro h1 span:first-child b:nth-child(2) { animation-delay: .31s; }
+  .intro h1 span:last-child b:nth-child(1) { animation-delay: .37s; }
+  .intro h1 span:last-child b:nth-child(2) { animation-delay: .43s; }
+  .intro h1 span:last-child b:nth-child(3) { animation-delay: .49s; }
+  .intro h1 span:last-child b:nth-child(4) { animation-delay: .55s; }
+  /* A button lifts like a piece that is taken, and its pawns play */
+  .modes .toy { transition: translate .18s, box-shadow .18s; }
+  .modes .toy:hover:not(:active), .modes .toy:focus-visible:not(:active) { translate: 0 -5px; box-shadow: 0 12px 0 var(--side), 0 26px 24px -10px #0006; }
+  .modes .toy:is(:hover, :focus-visible) use { animation: hop .42s backwards; }
+  .modes .toy:is(:hover, :focus-visible) use:nth-of-type(2) { animation-delay: .1s; }
+  .modes .toy:is(:hover, :focus-visible) use:nth-of-type(3) { animation-delay: .2s; }
+  .modes .toy:is(:hover, :focus-visible) use:nth-of-type(4) { animation-delay: .3s; }
+}
+@keyframes land { from { opacity: 0; translate: 0 -2.5rem; } 60% { opacity: 1; translate: 0 .3rem; } }
+@keyframes hop { 45% { translate: 0 -9px; } }
+@keyframes escape { from { translate: -20px 0; } }
 
 .part { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 1.5rem 3rem; padding: 3.5rem 0 5rem; border-top: 1px solid var(--line); }
 .part h2 { font-size: 1.75rem; font-weight: 700; line-height: 1.15; }
@@ -187,7 +229,7 @@ legend { margin-bottom: .6rem; padding: 0; font-weight: 700; }
   .modes { grid-template-columns: repeat(6, 1fr); }
   .modes .toy { grid-column: span 2; }
   .modes .toy:nth-of-type(-n+2) { grid-column: span 3; }
-  .hero .board { height: calc(100% - 11rem); }
+  .hero .board { height: calc(100% - 17.5rem); }
 }
 
 @media (max-width: 44rem) {
@@ -195,19 +237,26 @@ legend { margin-bottom: .6rem; padding: 0; font-weight: 700; }
   .home { padding-top: 1rem; }
   .hero { display: flex; flex-direction: column; gap: 1.25rem; min-height: 0; padding-bottom: 3rem; }
   .hero .board { position: relative; inset: auto; width: calc(100% + 1rem); height: 15rem; margin: 0 -.5rem; }
+  .mark { display: none; }
   .intro { align-self: start; }
   .intro h1 { font-size: 3.125rem; }
   .intro h1 span { display: inline; }
   .intro p { margin-top: .75rem; }
   .modes { grid-template-columns: 1fr 1fr; gap: 1.1rem .75rem; }
-  .modes .toy, .modes .toy:nth-of-type(-n+2) { grid-column: auto; min-height: 3.75rem; padding-inline: 1rem; font-size: 1rem; }
-  .modes .toy:first-of-type { grid-column: 1 / -1; }
+  .modes .toy, .modes .toy:nth-of-type(-n+2) { grid-column: auto; min-height: 6rem; padding: .7rem 1rem .8rem; font-size: 1rem; }
+  .modes svg { width: 3.8rem; height: 2.5rem; }
+  .modes .toy:last-of-type { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: start; min-height: 0; }
   .part { grid-template-columns: 1fr; padding-top: 2.5rem; }
   .part dl > div { grid-template-columns: 1fr; }
 
   .game { height: auto; min-height: 100svh; padding: 1rem 1.25rem 2rem; }
   .game .nav { gap: 0 1.1rem; justify-content: flex-start; font-size: var(--text-small); }
-  .game .brand { flex-basis: 100%; font-size: 1.25rem; }
+  .game .brand { font-size: 1.25rem; }
+  /* Only the pictures: the names are still read aloud */
+  .views span, .view-turn span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .views button, .view-turn { padding: .55rem .7rem; }
+  .nav:has(.views)::after { content: ""; flex-basis: 100%; }
+  .game .nav .link { order: 1; }
   .game main { display: grid; grid-template: none; grid-template-columns: 1fr 1fr; align-content: start; gap: 1rem; }
   .status { grid-area: auto; grid-column: 1 / -1; max-width: none; margin-top: .75rem; }
   .game .board { position: relative; inset: auto; grid-column: 1 / -1; width: calc(100% + 1.5rem); height: min(78vw, 52svh); margin: 0 -.75rem; }

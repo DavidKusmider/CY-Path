@@ -6,9 +6,9 @@ import { t } from './i18n.js';
 import { store } from './settings.js';
 import { myNameInput } from './setup.js';
 import { Stage } from './stage.js';
-import { $, attempt, button, cellName, element, go, openMissing, openScreen, pawnName, renderPlayers, replaceButtons, setMode, toast } from './ui.js';
+import { $, attempt, button, cellName, element, go, openMissing, openScreen, pawnName, refreshScreen, renderPlayers, replaceButtons, setMode, toast } from './ui.js';
 
-export const stage = new Stage($('game-board'), { onPlay: play, onPoint: point, onTurn: () => game && drawPlayers() });
+export const stage = new Stage($('game-board'), { onPlay: play, onPoint: point, onTurn: refreshScreen });
 
 let game = null;
 let events = null;
@@ -100,11 +100,9 @@ async function receive(state) {
     if (state.winner >= 0) rememberGame(state);
   }
   if (before && state.timeout) toast(t('turn.timeout', { name: pawnName(before, before.current) }));
-  stage.mySide = isLocal() || !state.you.length ? 'bottom' : homeSide(state.pawns[state.you[0]]);
-  if (stage.board) {
-    Object.assign(stage.board.options, { mySide: stage.mySide });
-    if (!before || state.current !== before.current || state.round !== before.round) stage.board.tool = 'move';
-  }
+  if (!before) stage.turned = null;
+  stage.sit(isLocal() || !state.you.length ? 'bottom' : homeSide(state.pawns[state.you[0]]));
+  if (stage.board && (!before || state.current !== before.current || state.round !== before.round)) stage.board.tool = 'move';
   render();
   await stage.show(state);
   if (game === state) render();

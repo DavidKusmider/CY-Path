@@ -28,18 +28,23 @@ document.addEventListener('click', event => {
 // ---- Display panel ----
 
 const panel = $('display');
+const views = document.querySelectorAll('.views [data-view]');
 
 function showSettings() {
   for (const input of panel.querySelectorAll('input')) {
     if (input.type === 'radio') input.checked = settings[input.name] === input.value;
     else input.checked = settings[input.name];
   }
-  panel.querySelector('[name="follow"]').disabled = settings.view !== 'toy';
+  for (const node of views) node.setAttribute('aria-pressed', settings.view === node.dataset.view);
+  $('turn-board').hidden = settings.view !== 'toy';
 }
 
 panel.addEventListener('change', ({ target }) => {
   setSetting(target.name, target.type === 'checkbox' ? (target.checked ? 'on' : 'off') : target.value);
 });
+
+for (const node of views) node.addEventListener('click', () => setSetting('view', node.dataset.view));
+$('turn-board').addEventListener('click', () => gameStage.turn());
 
 onSettings(name => {
   showSettings();
@@ -61,6 +66,8 @@ document.addEventListener('keydown', event => {
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   if (key === 'v') {
     nextView();
+  } else if (key === 't') {
+    if (settings.view === 'toy') gameStage.turn();
   } else if (isReplay()) {
     if (key === 'ArrowLeft') stepReplay(-1);
     else if (key === 'ArrowRight') stepReplay(1);

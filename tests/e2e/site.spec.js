@@ -1,19 +1,20 @@
 import { texts } from '../../web/src/main/resources/static/js/i18n.js';
 import { names } from '../../web/src/main/resources/static/js/names.js';
+import { demoStates, scenes } from '../../web/src/main/resources/static/js/demo.js';
 import { display, expect, startGame, test, turn } from './fixtures.js';
 
 const color = page => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--c2').trim());
 
-test('the colors change with the mode, on the menu and in the game', async ({ page }) => {
+test('the colors change with the mode', async ({ page }) => {
   await page.goto('/');
-  await page.waitForTimeout(700);
-  const seen = new Set([await color(page)]);
-  for (const name of ['Two players', 'Four players', 'Against the computer', 'Online with friends']) {
+  await expect.poll(() => color(page)).toBe('rgb(140, 242, 154)');
+  const colors = {
+    'Two players': 'rgb(153, 153, 255)', 'Four players': 'rgb(228, 139, 230)', 'Against the computer': 'rgb(102, 221, 230)', 'Online with friends': 'rgb(255, 178, 122)',
+  };
+  for (const [name, value] of Object.entries(colors)) {
     await page.getByRole('button', { name }).hover();
-    await page.waitForTimeout(700);
-    seen.add(await color(page));
+    await expect.poll(() => color(page), name).toBe(value);
   }
-  expect(seen.size).toBe(5);
 });
 
 test('the theme is dark first, and the choice is kept', async ({ page }) => {
@@ -89,4 +90,31 @@ test('without WebGL, the board is in stained glass', async ({ page }) => {
   await startGame(page, 'Two players');
   await expect(page.locator('#game-board svg')).toBeVisible();
   await expect(turn(page)).toHaveText('Yellow, your turn');
+});
+
+test('the board of the menu plays the mode under the pointer', async ({ page }) => {
+  await page.goto('/');
+  const board = page.locator('#home-board');
+  await expect(board).toHaveAttribute('data-scene', 'two');
+  for (const [name, scene] of [['Four players', 'four'], ['Against the computer', 'cpu'], ['Online with friends', 'net']]) {
+    await page.getByRole('button', { name }).hover();
+    await expect(board).toHaveAttribute('data-scene', scene);
+  }
+  await page.mouse.move(5, 5);
+  await expect(board).toHaveAttribute('data-scene', 'two');
+});
+
+test('every turn of the games of the menu is legal', async ({ request }) => {
+  for (const scene of Object.values(scenes)) {
+    const states = demoStates(scene);
+    const { id } = await (await request.post('/api/games', { data: { mode: scene.players === 4 ? 'four' : 'two' } })).json();
+    for (const [i, state] of states.slice(1).entries()) {
+      const before = states[i];
+      const isFence = state.fences.length > before.fences.length;
+      const { x, y } = state.pawns[before.current];
+      const answer = await request.post(`/api/games/${id}/${isFence ? 'fence' : 'move'}`, { data: isFence ? state.fences.at(-1) : { x, y } });
+      expect(answer.status(), `${scene.mode}, turn ${i + 1}`).toBe(200);
+      expect((await answer.json()).current).toBe(state.current);
+    }
+  }
 });

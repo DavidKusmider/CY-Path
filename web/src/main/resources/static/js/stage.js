@@ -1,16 +1,48 @@
 // Place of the page where a board is shown. The board can be replaced by another one at any moment, even during a game
-import { settings } from './settings.js';
+import { SIDES, homeSide } from './board-base.js';
+import { setSetting, settings } from './settings.js';
 import { t } from './i18n.js';
 import { toast } from './ui.js';
 
 export class Stage {
-  constructor(host, callbacks) {
+  /**
+   * @param fixed Options of the board, for a stage that doesn't follow the choice of the player
+   */
+  constructor(host, callbacks, fixed) {
     this.host = host;
     this.callbacks = callbacks;
+    this.fixed = fixed;
     this.boards = {};
     this.board = null;
     this.state = null;
     this.mySide = 'bottom';
+    this.turned = null;
+  }
+
+  get view() {
+    return this.fixed ? 'toy' : settings.view;
+  }
+
+  /** Only the toy box turns. The other views keep the player of this browser at the bottom */
+  get options() {
+    return { above: this.view === 'above', side: (this.view === 'toy' && this.turned) || this.mySide, ...this.fixed };
+  }
+
+  /** Put a player of this browser at the bottom */
+  sit(side) {
+    if (side === this.mySide) return;
+    this.mySide = side;
+    this.turned = null;
+    if (this.board) Object.assign(this.board.options, this.options);
+  }
+
+  /** See the toy box from the side of a player, or of the next one around the board */
+  turn(side) {
+    if (!this.state) return;
+    const { quarter } = SIDES[this.options.side];
+    const sides = this.state.pawns.map(homeSide).sort((a, b) => (SIDES[a].quarter - quarter + 3) % 4 - (SIDES[b].quarter - quarter + 3) % 4);
+    this.turned = side ?? sides[0];
+    this.board?.setOptions(this.options);
   }
 
   /** Load a board the first time it's used. The 3D library is only downloaded for the toy box */
@@ -34,11 +66,12 @@ export class Stage {
 
   /** Use the board and the camera that the player chose */
   async update() {
-    const kind = settings.view === 'glass' ? 'glass' : 'toy';
+    const kind = this.view === 'glass' ? 'glass' : 'toy';
     const board = await this.load(kind);
-    if (kind !== (settings.view === 'glass' ? 'glass' : 'toy')) return; // The choice changed while the board was loading
-    this.host.dataset.view = board === await this.boards.glass ? 'glass' : settings.view;
-    const options = { above: settings.view === 'above', follow: settings.follow, mySide: this.mySide };
+    if (kind !== (this.view === 'glass' ? 'glass' : 'toy')) return; // The choice changed while the board was loading
+    this.host.dataset.view = board === await this.boards.glass ? 'glass' : this.view;
+    if (this.host.dataset.view === 'glass' && settings.view !== 'glass') setSetting('view', 'glass'); // No 3D here: the buttons say it too
+    const { options } = this;
     if (board === this.board) {
       board.setOptions(options);
       return;

@@ -16,6 +16,21 @@
 <body>
   <noscript><p class="noscript">CY Path needs JavaScript to draw the board. CY Path a besoin de JavaScript pour dessiner le plateau.</p></noscript>
 
+  <!-- Drawings used several times. The logo: three fences make the C of CY Path, and a pawn finds the way out -->
+  <svg class="symbols" aria-hidden="true">
+    <linearGradient id="logo-back" x2="1" y2="1"><stop stop-color="#6f8cff"/><stop offset="1" stop-color="#a274f5"/></linearGradient>
+    <symbol id="logo" viewBox="0 0 64 64">
+      <rect y="4" width="64" height="60" rx="15" fill="#4a3aa8"/><rect width="64" height="60" rx="15" fill="url(#logo-back)"/>
+      <path d="M22 13.5h25M13 21v18M22 46.5h25" fill="none" stroke="#fff6e3" stroke-width="8" stroke-linecap="round"/>
+    </symbol>
+    <symbol id="pawn" width="18" height="42" viewBox="0 0 18 42"><path d="M9 6a6.5 6.5 0 0 1 3.5 12c.5 6 1.5 10 4 14.5 1.5 3-1.5 5.5-7.5 5.5S0 35.5 1.5 32.5C4 28 5 24 5.5 18A6.5 6.5 0 0 1 9 6z"/></symbol>
+    <symbol id="robot" width="18" height="42" viewBox="0 0 18 42"><path d="M8 4h2v5h4.5q2 0 2 2v9q0 2-2 2H14q3 0 3 3v10q0 3-3 3H4q-3 0-3-3V25q0-3 3-3h-.5q-2 0-2-2v-9q0-2 2-2H8z"/><path d="M5 13h3v5H5zM10 13h3v5h-3z" fill="#fff"/></symbol>
+    <symbol id="icon-above" viewBox="0 0 20 20"><path d="M2 2h7v7H2zM11 2h7v7h-7zM2 11h7v7H2zM11 11h7v7h-7z"/></symbol>
+    <symbol id="icon-toy" viewBox="0 0 20 20"><path d="M10 3l9 5-9 5-9-5zM1 10.5l9 5 9-5v2l-9 5-9-5z"/></symbol>
+    <symbol id="icon-glass" viewBox="0 0 20 20"><path d="M10 1l7.8 4.5-7.8 4.5zM17.8 6.8v8.4L11 11zM10 12l6.8 4.2L10 19.5zM9 1v8.5L2.2 5.5zM2 6.8L9 11l-7 4.2zM9 12.5v7l-6.5-3.3z"/></symbol>
+    <symbol id="icon-turn" viewBox="0 0 20 20"><path d="M16.5 9a6.8 6.8 0 1 0-1.6 5.5M17.5 3.5V9H12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  </svg>
+
   <div id="home" class="screen home" hidden>
     <header class="nav">
       <a class="link" href="#how-to-play" data-t="nav.rules"></a>
@@ -25,16 +40,17 @@
       <div class="hero">
         <div class="board" id="home-board" role="img" data-t-label="home.board"></div>
         <div class="intro">
-          <h1><span>CY</span> <span>Path</span></h1>
+          <svg class="mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#logo"/><g class="escape"><circle cx="44" cy="32" r="6.5" fill="#ffd23f"/><circle cx="42" cy="30" r="2" fill="#fff" opacity=".7"/></g></svg>
+          <h1 aria-label="CY Path"><span aria-hidden="true"><b>C</b><b>Y</b></span> <span aria-hidden="true"><b>P</b><b>a</b><b>t</b><b>h</b></span></h1>
           <p data-t="description"></p>
           <a id="continue" class="continue route" hidden data-t="home.continue"></a>
         </div>
         <div class="modes">
-          <button class="toy" type="button" data-start="two" data-mode="two" data-t="mode.two"></button>
-          <button class="toy" type="button" data-start="four" data-mode="four" data-t="mode.four"></button>
-          <button class="toy" type="button" data-start="cpu" data-mode="cpu" data-t="mode.cpu"></button>
-          <button class="toy" type="button" data-start="net" data-mode="net" data-t="mode.net"></button>
-          <button class="toy" type="button" data-start="load" data-mode="home" data-t="mode.load"></button>
+          <button class="toy" type="button" data-start="two" data-mode="two"><svg viewBox="0 0 64 42" aria-hidden="true"><use href="#pawn" x="13" class="yellow"/><use href="#pawn" x="33" class="blue"/></svg><span data-t="mode.two"></span></button>
+          <button class="toy" type="button" data-start="four" data-mode="four"><svg viewBox="0 0 64 42" aria-hidden="true"><use href="#pawn" x="3" class="yellow"/><use href="#pawn" x="17" class="blue"/><use href="#pawn" x="31" class="red"/><use href="#pawn" x="45" class="green"/></svg><span data-t="mode.four"></span></button>
+          <button class="toy" type="button" data-start="cpu" data-mode="cpu"><svg viewBox="0 0 64 42" aria-hidden="true"><use href="#pawn" x="13" class="yellow"/><use href="#robot" x="35" class="blue"/></svg><span data-t="mode.cpu"></span></button>
+          <button class="toy" type="button" data-start="net" data-mode="net"><svg viewBox="0 0 64 42" aria-hidden="true"><use href="#pawn" x="2" class="yellow"/><path class="wave" d="M25 21q7-9 14 0M28.5 26q3.5-4 7 0"/><use href="#pawn" x="44" class="blue"/></svg><span data-t="mode.net"></span></button>
+          <button class="toy" type="button" data-start="load" data-mode="home"><svg viewBox="0 0 64 42" aria-hidden="true"><use href="#pawn" x="23" class="yellow"/><path class="box" d="M12 27h40l-3 13H15z"/></svg><span data-t="mode.load"></span></button>
           <input id="file" type="file" accept=".json,application/json" hidden>
         </div>
       </div>
@@ -58,7 +74,13 @@
 
   <div id="game" class="screen game" hidden>
     <header class="nav">
-      <a class="brand route" href="/">CY Path</a>
+      <a class="brand route" href="/"><img src="/icon.svg" alt="" width="34" height="34">CY Path</a>
+      <button class="view-turn" type="button" id="turn-board" hidden><svg aria-hidden="true"><use href="#icon-turn"/></svg><span data-t="view.turn"></span></button>
+      <div class="views" role="group" data-t-label="view">
+        <button type="button" data-view="above"><svg aria-hidden="true"><use href="#icon-above"/></svg><span data-t="view.above"></span></button>
+        <button type="button" data-view="toy"><svg aria-hidden="true"><use href="#icon-toy"/></svg><span data-t="view.toy"></span></button>
+        <button type="button" data-view="glass"><svg aria-hidden="true"><use href="#icon-glass"/></svg><span data-t="view.glass"></span></button>
+      </div>
       <button class="link" type="button" popovertarget="display" data-t="nav.display"></button>
       <button class="link" type="button" id="save" hidden data-t="nav.save"></button>
       <a class="link route" href="/" data-t="nav.menu"></a>
@@ -89,11 +111,6 @@
 
   <div id="display" class="display" popover data-t-label="nav.display" role="group">
     <fieldset>
-      <legend data-t="display.board"></legend>
-      <label class="option"><input type="radio" name="view" value="toy"><span data-t="display.toy"></span><small data-t="display.toy.text"></small></label>
-      <label class="option"><input type="radio" name="view" value="above"><span data-t="display.above"></span><small data-t="display.above.text"></small></label>
-      <label class="option"><input type="radio" name="view" value="glass"><span data-t="display.glass"></span><small data-t="display.glass.text"></small></label>
-      <label class="option"><input type="checkbox" name="follow"><span data-t="display.follow"></span><small data-t="display.follow.text"></small></label>
       <label class="option"><input type="checkbox" name="motion"><span data-t="display.motion"></span><small data-t="display.motion.text"></small></label>
     </fieldset>
     <fieldset class="row">

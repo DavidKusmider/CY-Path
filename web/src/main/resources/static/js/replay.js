@@ -28,7 +28,8 @@ export async function openReplay(id, round) {
   setMode(replay.mode);
   $('save').hidden = true;
   $('clock').hidden = true;
-  stage.mySide = 'bottom';
+  stage.sit('bottom');
+  stage.turned = null;
   buildControls();
   await show();
   if (current === visit) togglePlay();

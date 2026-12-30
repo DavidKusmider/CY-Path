@@ -8,11 +8,10 @@ export const store = {
 };
 
 const root = document.documentElement;
-const VIEWS = ['toy', 'above', 'glass'];
+const VIEWS = ['above', 'toy', 'glass'];
 
 export const settings = {
-  get view() { return VIEWS.includes(store.get('view')) ? store.get('view') : 'toy'; },
-  get follow() { return store.get('follow') !== 'off'; },
+  get view() { return VIEWS.includes(store.get('view')) ? store.get('view') : 'above'; },
   get motion() { return root.dataset.motion !== 'off'; },
   get theme() { return root.dataset.theme; },
   get lang() { return root.lang; },

@@ -1,30 +1,51 @@
 import { readFile } from 'node:fs/promises';
-import { almostWin, display, expect, gameId, keys, player, startGame, state, test, turn } from './fixtures.js';
+import { almostWin, display, expect, gameId, keys, player, see, startGame, state, test, turn } from './fixtures.js';
 
 const post = (page, action, data) => page.request.post(`/api/games/${gameId(page)}/${action}`, { data });
 
-test('two players: the board turns to the player who plays', async ({ page }) => {
+test('the board is seen from above first, and nothing turns on its own', async ({ page }) => {
   await startGame(page, 'Two players');
+  await expect(page.locator('#game-board')).toHaveAttribute('data-view', 'above');
+  await expect(page.getByRole('button', { name: 'Turn the board' })).toBeHidden();
   await expect(turn(page)).toHaveText('Yellow, your turn');
+  for (const view of ['From above', 'Toy box']) {
+    await see(page, view);
+    await keys(page, 'ArrowUp', 'Enter');
+    await expect(turn(page)).toHaveText('Blue, your turn');
+    // Blue is still at the top, so "down" goes to the middle
+    await keys(page, 'ArrowDown', 'Enter');
+    await expect(turn(page)).toHaveText('Yellow, your turn');
+    await expect(player(page, 'yellow')).toHaveAttribute('data-seat', 'near');
+  }
+  expect((await state(page)).pawns.map(({ x, y }) => [x, y])).toEqual([[4, 6], [4, 2]]);
+});
+
+test('a button turns the toy box to the next player', async ({ page }) => {
+  await startGame(page, 'Four players');
+  await see(page, 'Toy box');
+  const button = page.getByRole('button', { name: 'Turn the board' });
+  for (const color of ['green', 'blue', 'red', 'yellow', 'green']) {
+    await button.click();
+    await expect(player(page, color)).toHaveAttribute('data-seat', 'near');
+  }
+  // "Up" is always the top of the screen: from the side of Green, Yellow walks to the right of the screen
+  await page.waitForTimeout(1100);
+  await keys(page, 'ArrowRight', 'Enter');
+  expect((await state(page)).pawns[0]).toMatchObject({ x: 4, y: 7 });
+  // The other views show the board from the first side, and the toy box remembers its own
+  await see(page, 'From above');
   await expect(player(page, 'yellow')).toHaveAttribute('data-seat', 'near');
-  await expect(player(page, 'blue')).toHaveAttribute('data-seat', 'far');
-
-  await keys(page, 'ArrowUp', 'Enter');
-  await expect(turn(page)).toHaveText('Blue, your turn');
+  await page.keyboard.press('v');
+  await expect(player(page, 'green')).toHaveAttribute('data-seat', 'near');
+  await page.keyboard.press('t');
   await expect(player(page, 'blue')).toHaveAttribute('data-seat', 'near');
-  await expect(player(page, 'yellow')).toHaveAttribute('data-seat', 'far');
-  await expect(player(page, 'yellow')).toContainText('7 steps to go');
-
-  // "Up" goes away from the player: for Blue it's toward the bottom
-  await keys(page, 'ArrowUp', 'Enter');
-  expect((await state(page)).pawns[1]).toMatchObject({ x: 4, y: 1 });
 });
 
 // Each board must find the cell and the fence that are under the pointer
 for (const [view, scale] of [['From above', height => height * 0.97 / 9.84], ['Stained glass', height => height / 9.92]]) {
   test(`${view}: everybody is seen from the same side, and the mouse plays where it points`, async ({ page }) => {
     await startGame(page, 'Two players');
-    await display(page, view);
+    await see(page, view);
     await page.waitForTimeout(1200);
     const box = await page.locator('#game-board').boundingBox();
     const at = (x, y) => [box.x + box.width / 2 + (x - 4.5) * scale(box.height), box.y + box.height / 2 + (y - 4.5) * scale(box.height)];
@@ -48,7 +69,7 @@ test('the board changes in the middle of a turn, and the fence that was taken st
   const board = page.locator('#game-board');
   await expect(board.locator('canvas')).toBeVisible();
   await page.getByRole('button', { name: 'Place a fence' }).click();
-  await display(page, 'Stained glass');
+  await see(page, 'Stained glass');
   await expect(board.locator('svg')).toBeVisible();
   await expect(board.locator('canvas')).toBeHidden();
   await expect(page.getByRole('button', { name: 'Place a fence' })).toHaveAttribute('aria-pressed', 'true');
@@ -56,8 +77,7 @@ test('the board changes in the middle of a turn, and the fence that was taken st
   await expect(board.locator('.fence')).toHaveCount(1);
   await page.keyboard.press('v');
   await expect(board.locator('canvas')).toBeVisible();
-  await expect(player(page, 'blue')).toHaveAttribute('data-seat', 'near');
-  await keys(page, 'ArrowUp', 'Enter');
+  await keys(page, 'ArrowDown', 'Enter');
   await page.keyboard.press('v');
   await page.keyboard.press('v');
   await expect(board.locator('.fence')).toHaveCount(1);
@@ -67,7 +87,7 @@ test('the board changes in the middle of a turn, and the fence that was taken st
 
 test('the light of the stained glass goes around the fences', async ({ page }) => {
   await startGame(page, 'Two players');
-  await display(page, 'Stained glass');
+  await see(page, 'Stained glass');
   const light = (x, y) => page.locator('.pane').nth(y * 9 + x).evaluate(pane => parseFloat(pane.style.getPropertyValue('--light')));
   const before = await light(4, 6);
   expect(before).toBeGreaterThan(await light(4, 3));
@@ -81,8 +101,10 @@ test('without animations, the board turns at once', async ({ page }) => {
   await startGame(page, 'Two players');
   await display(page, 'Animations');
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
-  await keys(page, 'ArrowUp', 'Enter');
-  await expect(player(page, 'blue')).toHaveAttribute('data-seat', 'near', { timeout: 1500 });
+  await see(page, 'Toy box');
+  await page.getByRole('button', { name: 'Turn the board' }).click();
+  await expect(player(page, 'blue')).toHaveAttribute('data-seat', 'near', { timeout: 500 });
+  await page.mouse.move(0, 0);
   const first = await page.locator('#game-board').screenshot();
   await page.waitForTimeout(700);
   expect((await page.locator('#game-board').screenshot()).equals(first)).toBe(true);
@@ -96,19 +118,18 @@ test('a refused fence says why, and the turn stays', async ({ page }) => {
   await expect(turn(page)).toHaveText('Blue, your turn');
   await page.waitForTimeout(600);
   await page.keyboard.press('f');
-  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowUp');
+  for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown');
   await expect(page.locator('#spoken')).toContainText('not allowed');
   await page.keyboard.press('Enter');
   await expect(page.getByRole('alert')).toContainText('A fence can’t go there');
   await expect(turn(page)).toHaveText('Blue, your turn');
 });
 
-test('four players: everybody plays in turn, seen from their side', async ({ page }) => {
+test('four players: everybody plays in turn', async ({ page }) => {
   await startGame(page, 'Four players');
-  for (const color of ['Yellow', 'Blue', 'Red', 'Green', 'Yellow']) {
+  for (const [color, arrow] of [['Yellow', 'ArrowUp'], ['Blue', 'ArrowDown'], ['Red', 'ArrowRight'], ['Green', 'ArrowLeft'], ['Yellow', 'ArrowUp']]) {
     await expect(turn(page)).toHaveText(`${color}, your turn`);
-    await expect(player(page, color.toLowerCase())).toHaveAttribute('data-seat', 'near');
-    await keys(page, 'ArrowUp', 'Enter');
+    await keys(page, arrow, 'Enter');
   }
   const { pawns } = await state(page);
   expect(pawns.map(({ x, y }) => [x, y])).toEqual([[4, 6], [4, 1], [1, 4], [7, 4]]);
@@ -136,21 +157,11 @@ for (const level of ['easy', 'normal', 'hard']) {
     await expect(turn(page)).toHaveText('Your turn');
     await keys(page, 'ArrowUp', 'Enter');
     await expect(turn(page)).toHaveText(/ is thinking$/);
-    await expect(player(page, 'blue')).toHaveAttribute('data-seat', 'near');
     await expect(turn(page)).toHaveText('Your turn');
     await expect(player(page, 'yellow')).toHaveAttribute('data-seat', 'near');
     expect((await state(page)).version).toBe(3);
   });
 }
-
-test('the camera can stay behind you', async ({ page }) => {
-  await startGame(page, 'Against the computer', { level: 'easy' });
-  await display(page, 'Turn to the player who plays');
-  await page.waitForTimeout(300);
-  await keys(page, 'ArrowUp', 'Enter');
-  await expect(turn(page)).toHaveText(/ is thinking$/);
-  await expect(player(page, 'yellow')).toHaveAttribute('data-seat', 'near');
-});
 
 test('online: two browsers play together, a third one watches', async ({ browser, page, watch, baseURL }) => {
   await startGame(page, 'Online with friends');
@@ -261,7 +272,7 @@ test('the timer: a player who is too slow loses the turn', async ({ page }) => {
   await expect(page.getByRole('alert')).toHaveText('Time’s up: Yellow loses the turn.', { timeout: 15_000 });
   await expect(turn(page)).toHaveText('Blue, your turn');
   expect((await state(page)).pawns[0]).toMatchObject({ x: 4, y: 8 });
-  await keys(page, 'ArrowUp', 'Enter');
+  await keys(page, 'ArrowDown', 'Enter');
   await expect(page.getByRole('timer')).toHaveText(/^0:(30|2\d)$/);
 });
 

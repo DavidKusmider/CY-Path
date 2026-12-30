@@ -1,1 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M32 8l28 16-28 16L4 24z" fill="#9999ff"/><path d="M4 24l28 16v14L4 38z" fill="#6664c4"/><path d="M60 24L32 40v14l28-16z" fill="#46439a"/><path d="M22 27a10 5 0 0 0 20 0c-3-4-6-6-6-11h-8c0 5-3 7-6 11z" fill="#ffd23f"/><circle cx="32" cy="11" r="8" fill="#ffd23f"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>CY Path</title>
+  <linearGradient id="back" x2="1" y2="1"><stop stop-color="#6f8cff"/><stop offset="1" stop-color="#a274f5"/></linearGradient>
+  <rect y="4" width="64" height="60" rx="15" fill="#4a3aa8"/>
+  <rect width="64" height="60" rx="15" fill="url(#back)"/>
+  <path d="M22 13.5h25M13 21v18M22 46.5h25" fill="none" stroke="#fff6e3" stroke-width="8" stroke-linecap="round"/>
+  <circle cx="44" cy="30" r="7.5" fill="#ffd23f"/>
+</svg>
