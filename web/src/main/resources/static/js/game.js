@@ -6,9 +6,10 @@ import { t } from './i18n.js';
 import { store } from './settings.js';
 import { myNameInput } from './setup.js';
 import { Stage } from './stage.js';
-import { $, attempt, button, cellName, element, go, openMissing, openScreen, pawnName, refreshScreen, renderPlayers, replaceButtons, setMode, toast } from './ui.js';
+import { celebrate, stopParty } from './party.js';
+import { $, attempt, button, cellName, element, go, openMissing, openScreen, pawnName, refreshScreen, renderLog, renderPlayers, replaceButtons, setMode, toast, writeTurn } from './ui.js';
 
-export const stage = new Stage($('game-board'), { onPlay: play, onPoint: point, onTurn: refreshScreen });
+export const stage = new Stage($('game-board'), { onPlay: play, onPoint: point, onTurn: refreshScreen, onWin: win });
 
 let game = null;
 let events = null;
@@ -45,10 +46,12 @@ function leave() {
   game = null;
   deadline = null;
   nameField = null;
+  stopParty();
   stage.clear();
   $('turn').textContent = '';
   $('clock').hidden = true;
   $('players').replaceChildren();
+  $('log').replaceChildren();
   $('acts').replaceChildren();
 }
 
@@ -58,7 +61,10 @@ function listen(id, current) {
   let lost;
   events.addEventListener('open', () => {
     clearTimeout(lost);
-    if (lost) $('toast').hidden = true;
+    if (lost) {
+      $('toast').hidden = true;
+      api.version(); // The server may have been updated
+    }
     lost = undefined;
   });
   events.addEventListener('game', event => {
@@ -99,7 +105,8 @@ async function receive(state) {
     else if (store.get('game') === state.id) store.remove('game');
     if (state.winner >= 0) rememberGame(state);
   }
-  if (before && state.timeout) toast(t('turn.timeout', { name: pawnName(before, before.current) }));
+  if (before && state.last.at(-1)?.turn.type === 'TIMEOUT') toast(t('turn.timeout', { name: pawnName(before, before.current) }));
+  if (state.winner < 0) stopParty();
   if (!before) stage.turned = null;
   stage.sit(isLocal() || !state.you.length ? 'bottom' : homeSide(state.pawns[state.you[0]]));
   if (stage.board && (!before || state.current !== before.current || state.round !== before.round)) stage.board.tool = 'move';
@@ -128,20 +135,27 @@ function turnText() {
 export function render() {
   if (!game) return;
   const text = turnText();
-  if ($('turn').textContent !== text) $('turn').textContent = text;
+  writeTurn(text, game, game.missing ? undefined : game.winner >= 0 ? game.winner : game.current);
   document.title = `${text} | CY Path`;
   $('save').hidden = game.winner >= 0 || !game.you.length || game.missing > 0;
   $('game-board').classList.toggle('placing', stage.board?.tool === 'fence');
   drawPlayers();
+  renderLog(game, game.last);
   drawActions();
   drawClock();
+}
+
+/** The pawn has just arrived on the board. A player who lost sees the winner, but no confetti */
+function win(winner) {
+  const lost = game && !isLocal() && game.you.length && !isMe(winner);
+  const text = game && isMe(winner) ? t('turn.youwin') : t('turn.wins', { name: pawnName(stage.state, winner) });
+  celebrate(text, stage.state.pawns[winner].color, !lost);
 }
 
 function drawPlayers() {
   renderPlayers(game, stage.board, index => {
     if (game.away.includes(index) && !isMe(index)) return t('player.away');
-    if (isMe(index)) return t('player.you');
-    return game.mode === 'cpu' && game.pawns[index].name === null ? t('player.computer') : null;
+    return isMe(index) ? t('player.you') : null;
   });
 }
 
@@ -171,9 +185,9 @@ function drawActions() {
     list.push(...(game.you.length ? invitation() : answer()));
   } else if (isMyTurn()) {
     const tool = board?.tool ?? 'move';
-    list.push(button(t('act.move'), () => setTool('move'), { quiet: tool !== 'move', pressed: tool === 'move' }));
+    list.push(button(t('act.move'), () => setTool('move'), { quiet: tool !== 'move', pressed: tool === 'move', picture: 'pawn' }));
     if (game.pawns[game.current].fences) {
-      list.push(button(t('act.fence'), () => setTool('fence'), { quiet: tool !== 'fence', pressed: tool === 'fence' }));
+      list.push(button(t('act.fence'), () => setTool('fence'), { quiet: tool !== 'fence', pressed: tool === 'fence', picture: 'icon-fence', count: game.pawns[game.current].fences }));
     }
     if (!game.moves.length) list.push(button(t('act.skip'), () => send(() => api.skip(game.id))));
     if (tool === 'fence' && board.target?.o && matchMedia('(pointer: coarse)').matches) {

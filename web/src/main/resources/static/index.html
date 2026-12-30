@@ -29,12 +29,22 @@
     <symbol id="icon-toy" viewBox="0 0 20 20"><path d="M10 3l9 5-9 5-9-5zM1 10.5l9 5 9-5v2l-9 5-9-5z"/></symbol>
     <symbol id="icon-glass" viewBox="0 0 20 20"><path d="M10 1l7.8 4.5-7.8 4.5zM17.8 6.8v8.4L11 11zM10 12l6.8 4.2L10 19.5zM9 1v8.5L2.2 5.5zM2 6.8L9 11l-7 4.2zM9 12.5v7l-6.5-3.3z"/></symbol>
     <symbol id="icon-turn" viewBox="0 0 20 20"><path d="M16.5 9a6.8 6.8 0 1 0-1.6 5.5M17.5 3.5V9H12" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="icon-fence" viewBox="0 0 20 20"><rect x="7" y="1" width="6" height="18" rx="2.2"/></symbol>
+    <symbol id="icon-flag" viewBox="0 0 20 20"><path d="M4 1.5A1.5 1.5 0 0 1 5.5 3H17l-3.4 4L17 11H5.5v7.5a1.3 1.3 0 0 1-2.6 0V3A1.5 1.5 0 0 1 4 1.5z"/></symbol>
+    <symbol id="icon-display" viewBox="0 0 20 20"><path d="M2 5h5M13 5h5M2 15h2M10 15h8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><circle cx="10" cy="5" r="3"/><circle cx="7" cy="15" r="3"/></symbol>
+    <symbol id="icon-save" viewBox="0 0 20 20"><path d="M10 2v9M6 7.5l4 4 4-4M2.5 13v4h15v-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="icon-home" viewBox="0 0 20 20"><path d="M10 1.5l8.5 7.6-1.7 1.9-.8-.7V18h-4.5v-5h-3v5H4v-7.7l-.8.7L1.5 9.1z"/></symbol>
+    <symbol id="icon-rules" viewBox="0 0 20 20"><path d="M6.3 7a3.8 3.8 0 1 1 5.5 3.4c-1.3.7-1.8 1.3-1.8 2.6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><circle cx="10" cy="17" r="1.8"/></symbol>
+    <symbol id="icon-play" viewBox="0 0 20 20"><path d="M5 3.5q0-2 1.8-1L17 8.7q1.6 1.3 0 2.6L6.8 17.5q-1.8 1-1.8-1z"/></symbol>
+    <symbol id="icon-pause" viewBox="0 0 20 20"><rect x="4" y="2.5" width="4.5" height="15" rx="1.5"/><rect x="11.5" y="2.5" width="4.5" height="15" rx="1.5"/></symbol>
+    <symbol id="icon-next" viewBox="0 0 20 20"><path d="M7 4l6 6-6 6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="icon-last" viewBox="0 0 20 20"><path d="M4 4l6 6-6 6M15.5 4v12" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></symbol>
   </svg>
 
   <div id="home" class="screen home" hidden>
     <header class="nav">
-      <a class="link" href="#how-to-play" data-t="nav.rules"></a>
-      <button class="link" type="button" popovertarget="display" data-t="nav.display"></button>
+      <a class="tool" href="#how-to-play" data-t-title="nav.rules"><svg aria-hidden="true"><use href="#icon-rules"/></svg><span data-t="nav.rules"></span></a>
+      <button class="tool" type="button" popovertarget="display" data-t-title="nav.display"><svg aria-hidden="true"><use href="#icon-display"/></svg><span data-t="nav.display"></span></button>
     </header>
     <main>
       <div class="hero">
@@ -74,28 +84,34 @@
 
   <div id="game" class="screen game" hidden>
     <header class="nav">
-      <a class="brand route" href="/"><img src="/icon.svg" alt="" width="34" height="34">CY Path</a>
-      <button class="view-turn" type="button" id="turn-board" hidden><svg aria-hidden="true"><use href="#icon-turn"/></svg><span data-t="view.turn"></span></button>
+      <a class="brand route" href="/" aria-label="CY Path"><img src="/icon.svg" alt="" width="34" height="34"><span>CY Path</span></a>
       <div class="views" role="group" data-t-label="view">
-        <button type="button" data-view="above"><svg aria-hidden="true"><use href="#icon-above"/></svg><span data-t="view.above"></span></button>
-        <button type="button" data-view="toy"><svg aria-hidden="true"><use href="#icon-toy"/></svg><span data-t="view.toy"></span></button>
-        <button type="button" data-view="glass"><svg aria-hidden="true"><use href="#icon-glass"/></svg><span data-t="view.glass"></span></button>
+        <button type="button" data-view="above" data-t-title="view.above"><svg aria-hidden="true"><use href="#icon-above"/></svg><span data-t="view.above"></span></button>
+        <button type="button" data-view="toy" data-t-title="view.toy"><svg aria-hidden="true"><use href="#icon-toy"/></svg><span data-t="view.toy"></span></button>
+        <button type="button" data-view="glass" data-t-title="view.glass"><svg aria-hidden="true"><use href="#icon-glass"/></svg><span data-t="view.glass"></span></button>
       </div>
-      <button class="link" type="button" popovertarget="display" data-t="nav.display"></button>
-      <button class="link" type="button" id="save" hidden data-t="nav.save"></button>
-      <a class="link route" href="/" data-t="nav.menu"></a>
+      <button class="tool" type="button" popovertarget="display" data-t-title="nav.display"><svg aria-hidden="true"><use href="#icon-display"/></svg><span data-t="nav.display"></span></button>
+      <button class="tool" type="button" id="save" hidden data-t-title="nav.save"><svg aria-hidden="true"><use href="#icon-save"/></svg><span data-t="nav.save"></span></button>
+      <a class="tool route" href="/" data-t-title="nav.menu"><svg aria-hidden="true"><use href="#icon-home"/></svg><span data-t="nav.menu"></span></a>
     </header>
     <main>
-      <div class="status">
-        <h1 class="turn" id="turn" aria-live="polite"></h1>
-        <p id="turn-text" aria-live="polite" hidden></p>
-        <p id="clock" class="clock" role="timer" data-t-label="clock" hidden></p>
+      <div class="place">
+        <div class="board" id="game-board" tabindex="0" role="application" data-t-label="game.board" aria-describedby="keys"></div>
+        <p id="keys" class="hidden" data-t="game.keys"></p>
+        <button class="tool turn-board" type="button" id="turn-board" hidden data-t-title="view.turn"><svg aria-hidden="true"><use href="#icon-turn"/></svg><span data-t="view.turn"></span></button>
       </div>
-      <div class="board" id="game-board" tabindex="0" role="application" data-t-label="game.board" aria-describedby="keys"></div>
-      <p id="keys" class="hidden" data-t="game.keys"></p>
       <p id="spoken" class="hidden" aria-live="polite"></p>
-      <ul class="players" id="players"></ul>
-      <div class="acts" id="acts"></div>
+      <!-- The race: who plays, what they can do, and how far each pawn is from its flag -->
+      <div class="panel">
+        <div class="status">
+          <h1 class="turn" id="turn" aria-live="polite"></h1>
+          <p id="clock" class="clock" role="timer" data-t-label="clock" hidden></p>
+          <p id="turn-text" aria-live="polite" hidden></p>
+        </div>
+        <div class="acts" id="acts"></div>
+        <ul class="players" id="players"></ul>
+        <ol class="log" id="log" data-t-label="log"></ol>
+      </div>
     </main>
   </div>
 

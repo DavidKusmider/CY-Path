@@ -1,4 +1,5 @@
 // Start of the site: addresses, display panel and keyboard
+import { api } from './api.js';
 import { nextView, onSettings, setSetting, settings } from './settings.js';
 import { t, translatePage } from './i18n.js';
 import { $, go, onMode, onRoute, refreshScreen } from './ui.js';
@@ -91,6 +92,10 @@ document.addEventListener('keydown', event => {
   }
 });
 
+// A page that nobody looked at for a while may be older than the server
+document.addEventListener('visibilitychange', () => { if (!document.hidden) api.version(); });
+
+api.version();
 translatePage();
 showSettings();
 route();

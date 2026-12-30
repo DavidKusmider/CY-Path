@@ -3,7 +3,8 @@ import { api } from './api.js';
 import { stage } from './game.js';
 import { forgetGame } from './home.js';
 import { t } from './i18n.js';
-import { $, button, cellName, element, openMissing, openScreen, pawnName, renderPlayers, replaceButtons, setMode, wait } from './ui.js';
+import { stopParty } from './party.js';
+import { $, button, cellName, element, openMissing, openScreen, pawnName, renderLog, renderPlayers, replaceButtons, setMode, wait, writeTurn } from './ui.js';
 
 let replay = null;
 let index = 0;
@@ -39,10 +40,12 @@ function leave() {
   visit++;
   replay = null;
   isPlaying = false;
+  stopParty();
   stage.clear();
   $('turn').textContent = '';
   $('turn-text').hidden = true;
   $('players').replaceChildren();
+  $('log').replaceChildren();
   $('acts').replaceChildren();
 }
 
@@ -68,11 +71,13 @@ function turnText() {
 function render() {
   if (!replay) return;
   const last = replay.steps.length - 1;
-  $('turn').textContent = t('replay.title');
+  writeTurn(t('replay.title'));
   $('turn-text').hidden = false;
   $('turn-text').textContent = turnText();
   document.title = `${t('replay.title')} | CY Path`;
   renderPlayers(state(), stage.board);
+  const turns = replay.steps.map(({ turn }, i) => ({ turn, pawn: replay.steps[i - 1]?.current }));
+  renderLog(state(), turns.slice(Math.max(1, index - 3), index + 1));
   renderControls(last);
 }
 
@@ -94,14 +99,15 @@ function renderControls(last) {
   slider.setAttribute('aria-label', position.textContent);
   const controls = $('acts').querySelector('.controls');
   const step = (key, target, isUseless) => {
-    const node = button(t(key), () => jump(target), { quiet: true });
+    const node = button(t(key), () => jump(target), { quiet: true, short: true, picture: ['replay.first', 'replay.last'].includes(key) ? 'icon-last' : 'icon-next' });
+    node.classList.toggle('back', key === 'replay.first' || key === 'replay.previous');
     node.disabled = isUseless;
     return node;
   };
   replaceButtons(controls, [
     step('replay.first', 0, index === 0),
     step('replay.previous', index - 1, index === 0),
-    button(t(isPlaying ? 'replay.pause' : 'replay.play'), togglePlay),
+    button(t(isPlaying ? 'replay.pause' : 'replay.play'), togglePlay, { short: true, picture: isPlaying ? 'icon-pause' : 'icon-play' }),
     step('replay.next', index + 1, index === last),
     step('replay.last', last, index === last),
   ]);
@@ -112,6 +118,7 @@ export function jump(target) {
   if (!replay) return;
   isPlaying = false;
   const wanted = Math.min(replay.steps.length - 1, Math.max(0, target));
+  stopParty();
   if (Math.abs(wanted - index) !== 1 || wanted < index) stage.clear(); // Only a turn forward is a movement
   index = wanted;
   show();
@@ -130,6 +137,7 @@ export async function togglePlay() {
   isPlaying = true;
   if (index === replay.steps.length - 1) {
     index = 0;
+    stopParty();
     stage.clear();
     await show();
   }

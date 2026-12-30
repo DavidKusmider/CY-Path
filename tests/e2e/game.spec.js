@@ -151,6 +151,60 @@ test('a whole game is won, then played again', async ({ page }) => {
   expect((await state(page)).round).toBe(2);
 });
 
+test('the race: each lane shows how far the pawn is, and the last turns', async ({ page }) => {
+  await startGame(page, 'Two players');
+  const token = color => player(page, color).locator('.track').evaluate(track => Number(track.style.getPropertyValue('--at')));
+  const start = await token('yellow');
+  await keys(page, 'ArrowUp', 'Enter');
+  await expect(player(page, 'yellow')).toContainText('7 steps to go');
+  expect(await token('yellow')).toBeGreaterThan(start);
+  await expect(player(page, 'blue')).toHaveAttribute('data-current', '');
+  await post(page, 'fence', { o: 'h', x: 4, y: 7 });
+  await expect(page.locator('#log')).toHaveText(/to E8.*fence at E8$/);
+  await expect(player(page, 'blue')).toContainText('9 fences left');
+  await expect(page.locator('#turn')).toHaveText('Yellow, your turn');
+});
+
+for (const view of ['From above', 'Stained glass']) {
+  test(`${view}: the victory is celebrated once`, async ({ page }) => {
+    await startGame(page, 'Two players');
+    await see(page, view);
+    await almostWin(page);
+    await expect(turn(page)).toHaveText('Yellow, your turn');
+    await page.waitForTimeout(1500);
+    await keys(page, 'ArrowUp', 'Enter');
+    await expect(page.locator('.victory')).toHaveText('Yellow wins!');
+    await expect(page.locator('.confetti')).toBeAttached();
+    await expect(player(page, 'yellow')).toHaveAttribute('data-winner', '');
+    await expect(player(page, 'yellow')).toContainText('Arrived');
+    await expect(page.locator('.victory')).toHaveCount(0);
+    await expect(page.locator('.confetti')).toHaveCount(0);
+    await page.reload();
+    await expect(turn(page)).toHaveText('Yellow wins!');
+    await page.waitForTimeout(800);
+    await expect(page.locator('.victory')).toHaveCount(0);
+  });
+}
+
+test('online: the player who lost sees who wins, without confetti', async ({ browser, page, watch, baseURL }) => {
+  await startGame(page, 'Online with friends');
+  const friend = watch(await (await browser.newContext({ baseURL })).newPage());
+  await friend.goto(page.url());
+  await friend.getByRole('button', { name: 'Join the game' }).click();
+  await expect(turn(page)).toHaveText('Your turn');
+  for (let y = 7; y > 0; y--) {
+    await post(page, 'move', { x: 4, y });
+    await post(friend, 'move', (await state(friend)).moves.find(move => move.x !== 4));
+  }
+  await expect(turn(friend)).toHaveText('Yellow is playing');
+  await expect(player(friend, 'yellow')).toContainText('1 step to go');
+  await page.waitForTimeout(1500);
+  await friend.bringToFront();
+  await post(page, 'move', { x: 4, y: 0 });
+  await expect(friend.locator('.victory')).toHaveText('Yellow wins!');
+  await expect(friend.locator('.confetti')).toHaveCount(0);
+});
+
 for (const level of ['easy', 'normal', 'hard']) {
   test(`against the computer, ${level}`, async ({ page }) => {
     await startGame(page, 'Against the computer', { level });

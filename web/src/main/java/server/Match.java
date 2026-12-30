@@ -24,6 +24,8 @@ class Match {
     static final int MAX_NAME_LENGTH = 20;
     private static final int MAX_TURNS = 1000;
     private static final int MAX_PAST_ROUNDS = 10;
+    /** Number of turns that the browser shows next to the board */
+    private static final int NB_LAST_TURNS = 4;
     /** After this number of rounds where nobody plays, the timer stops until somebody comes back */
     private static final int MAX_IDLE_ROUNDS = 2;
 
@@ -378,8 +380,19 @@ class Match {
         Long remaining = deadline == null ? null : Math.clamp(Duration.between(Instant.now(), deadline).toMillis(), 0, seconds * 1000L);
         return new GameView(id, mode, levelName(), seconds, remaining, version, round.number, position.board().getNbCols(), position.board().getNbRows(),
                 position.current(), position.winner(), you, missing(), away,
-                !round.turns.isEmpty() && round.turns.getLast().type() == Turn.Type.TIMEOUT, position.pawns(round.names), position.fences(),
+                lastTurns(), position.pawns(round.names), position.fences(),
                 canPlay ? position.moves() : List.of(), canPlay ? position.spots() : List.of());
+    }
+
+    /** The players play one after the other, so the pawn of each turn is found from the current one */
+    private List<GameView.LastTurn> lastTurns() {
+        int nbTurns = round.turns.size();
+        int next = position.current() + (isFinished() ? 1 : 0);
+        List<GameView.LastTurn> last = new ArrayList<>();
+        for (int i = Math.max(0, nbTurns - NB_LAST_TURNS); i < nbTurns; i++) {
+            last.add(new GameView.LastTurn(Math.floorMod(next - (nbTurns - i), seats.length), round.turns.get(i)));
+        }
+        return last;
     }
 
     /** Every position of a finished game */

@@ -21,6 +21,7 @@ export function openHome() {
   });
   render();
   scene = 'two';
+  stage.clear();
   playDemo();
 }
 
@@ -75,7 +76,7 @@ async function playDemo() {
     return stage.show(state);
   };
   while (!isOver()) {
-    stage.clear();
+    stage.cut();
     stage.turned = states[0].side;
     if (!settings.motion) {
       await show(states.at(-1));
@@ -97,7 +98,8 @@ addEventListener('pointermove', event => {
   if (!$('home').hidden && event.pointerType === 'mouse') stage.board?.lean?.(event.clientX / innerWidth * 2 - 1);
 });
 
-// The menu takes the colors of the mode under the pointer. The short delay is for a pointer that only goes across
+// The menu takes the colors of the mode under the pointer, and keeps them: it doesn't come back at each move between two buttons.
+// The short delay is for a pointer that only goes across
 let pending;
 function preview(mode, delay) {
   clearTimeout(pending);
@@ -116,10 +118,9 @@ for (const node of modes) {
       openSetup(mode);
     }
   });
-  for (const type of ['pointerenter', 'focus']) node.addEventListener(type, () => preview(node.dataset.mode, 90));
-  for (const type of ['pointerleave', 'blur']) node.addEventListener(type, () => preview('home', 260));
+  for (const type of ['pointerenter', 'focus']) node.addEventListener(type, () => preview(node.dataset.mode, 160));
+  for (const type of ['pointerleave', 'blur']) node.addEventListener(type, () => clearTimeout(pending));
 }
-$('setup').addEventListener('close', () => preview('home', 0));
 
 $('file').addEventListener('change', async () => {
   const [file] = $('file').files;

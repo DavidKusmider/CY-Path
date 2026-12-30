@@ -35,6 +35,8 @@ test('reduced motion: the menu doesn’t move and a turn is instant', async ({ b
   await page.waitForTimeout(1500);
   expect((await board.screenshot()).equals(first)).toBe(true);
   await startGame(page, 'Two players');
+  await expect(page.locator('#game-board')).toHaveAttribute('data-view', 'above');
+  await page.waitForTimeout(500); // The board is on the page, and drawn
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Enter');
   await expect(turn(page)).toHaveText('Blue, your turn', { timeout: 1500 });
@@ -100,8 +102,19 @@ test('the board of the menu plays the mode under the pointer', async ({ page }) 
     await page.getByRole('button', { name }).hover();
     await expect(board).toHaveAttribute('data-scene', scene);
   }
+  // It stays when the pointer leaves, so that the page doesn't change twice between two buttons
   await page.mouse.move(5, 5);
-  await expect(board).toHaveAttribute('data-scene', 'two');
+  await page.waitForTimeout(600);
+  await expect(board).toHaveAttribute('data-scene', 'net');
+});
+
+test('a page that is older than the server loads itself again, with its game', async ({ page }) => {
+  await startGame(page, 'Two players');
+  await page.evaluate(() => { window.isOldPage = true; });
+  await page.route('**/api/version', route => route.fulfill({ status: 204, headers: { 'Site-Version': 'new' } }), { times: 1 });
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => page.evaluate(() => window.isOldPage).catch(() => true)).toBeUndefined();
+  await expect(turn(page)).toHaveText('Yellow, your turn');
 });
 
 test('every turn of the games of the menu is legal', async ({ request }) => {

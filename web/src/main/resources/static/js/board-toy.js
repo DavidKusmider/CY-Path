@@ -5,6 +5,7 @@ import { BoardBase, SIDES, ease, hasMotion } from './board-base.js';
 const FENCE_HEIGHT = 0.56;
 const RIM = 0.42;
 const TURN_TIME = 950;
+const FADE_TIME = 1150; // A bit more than the colors of the page, see theme.css
 
 const mix = (a, b, t) => new THREE.Color(a).lerp(new THREE.Color(b), t);
 
@@ -42,25 +43,42 @@ export class ToyBoard extends BoardBase {
 
   build(state) {
     const { cols, rows } = state;
-    this.world.traverse(object => {
-      object.geometry?.dispose();
-      object.material?.dispose();
-    });
+    this.world.traverse(dispose);
     this.world.clear();
     this.x = x => x - cols / 2;
     this.z = y => y - rows / 2;
 
-    const plastic = (color, more) => new THREE.MeshStandardMaterial({ color, roughness: 0.62, ...more });
-    this.base = this.mesh(slab(cols + 2 * RIM, rows + 2 * RIM, 0.5, 0.35), plastic('#fff'));
+    this.base = new THREE.Mesh(slab(cols + 2 * RIM, rows + 2 * RIM, 0.5, 0.35), plastic('#fff'));
+    this.base.castShadow = this.base.receiveShadow = true;
+    this.world.add(this.base);
     this.base.position.y = -0.09;
     this.tiles = new THREE.InstancedMesh(slab(0.88, 0.88, 0.09, 0.13), plastic('#fff'), cols * rows);
     this.tiles.receiveShadow = true;
     this.tiles.frustumCulled = false;
     this.world.add(this.tiles);
 
+    this.buildPieces(state);
+
+    const size = Math.max(cols, rows);
+    const { camera } = this.light.shadow;
+    camera.left = camera.bottom = -size;
+    camera.right = camera.top = size;
+    camera.near = 1;
+    camera.far = size * 5;
+    camera.updateProjectionMatrix();
+    this.built = true;
+  }
+
+  /** Everything that belongs to one game: the board under it can stay */
+  buildPieces(state) {
+    const { cols, rows } = state;
+    this.pieces?.removeFromParent();
+    this.pieces?.traverse(dispose);
+    this.pieces = new THREE.Group();
+    this.world.add(this.pieces);
     this.fenceMaterial = plastic('#fff');
     this.fences = new THREE.Group();
-    this.world.add(this.fences);
+    this.pieces.add(this.fences);
     state.fences.forEach(fence => this.addFence(fence));
 
     // The edge that a player must reach has their color
@@ -69,6 +87,7 @@ export class ToyBoard extends BoardBase {
       const goal = this.mesh(slab(wide ? cols : 0.2, wide ? 0.2 : rows, 0.07, 0.1), plastic(`${pawnColor(pawn)}`));
       const far = (wide ? rows : cols) / 2 + RIM / 2;
       const sign = pawn.goal === 'top' || pawn.goal === 'left' ? -1 : 1;
+      goal.userData.pawn = pawn;
       goal.position.set(wide ? 0 : sign * far, -0.03, wide ? sign * far : 0);
       return goal;
     });
@@ -81,27 +100,18 @@ export class ToyBoard extends BoardBase {
     });
 
     this.trails = new THREE.Group();
-    this.world.add(this.trails);
+    this.pieces.add(this.trails);
 
     this.ghostPawn = this.mesh(pawnShape(), new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.6, roughness: 0.4 }));
     this.ghostFence = this.mesh(fenceShape(), new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.85, roughness: 0.5 }));
     this.ghostPawn.castShadow = this.ghostFence.castShadow = false;
     this.ghostPawn.visible = this.ghostFence.visible = false;
-
-    const size = Math.max(cols, rows);
-    const { camera } = this.light.shadow;
-    camera.left = camera.bottom = -size;
-    camera.right = camera.top = size;
-    camera.near = 1;
-    camera.far = size * 5;
-    camera.updateProjectionMatrix();
-    this.built = true;
   }
 
   mesh(geometry, material) {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.castShadow = mesh.receiveShadow = true;
-    this.world.add(mesh);
+    this.pieces.add(mesh);
     return mesh;
   }
 
@@ -138,10 +148,8 @@ export class ToyBoard extends BoardBase {
 
   /** Everything is in place: show the cells that each pawn went through */
   settle() {
-    this.trails.traverse(step => {
-      step.geometry?.dispose();
-      step.material?.dispose();
-    });
+    this.way = undefined;
+    this.trails.traverse(dispose);
     this.trails.clear();
     const seen = new Set();
     this.state.pawns.forEach((pawn, i) => {
@@ -178,10 +186,13 @@ export class ToyBoard extends BoardBase {
       const t = (x + y) / (cols + rows - 2);
       const color = t < 0.5 ? c1.clone().lerp(c2, t * 2) : c2.clone().lerp(c3, t * 2 - 1);
       color.lerp(new THREE.Color(dark ? night : '#fff'), dark ? 0.42 : 0.14);
+      // The way of the winner comes up step by step, then stays
+      const way = winner < 0 ? 0 : Math.max(0, ...pawns[winner].trail.map((step, k) => (step.x === x && step.y === y ? this.wayAt(k) : 0)));
+      if (way) color.lerp(new THREE.Color(pawnColor(pawns[winner])), Math.min(1, way) * 0.9);
       const raised = canMove && moves.some(move => move.x === x && move.y === y);
       if (raised) color.copy(player);
       const size = this.sizeOf(x, y);
-      place.makeScale(size, size, size).setPosition(this.x(x + 0.5), raised ? 0.07 : 0, this.z(y + 0.5));
+      place.makeScale(size, size, size).setPosition(this.x(x + 0.5), raised ? 0.07 : way * 0.07, this.z(y + 0.5));
       this.tiles.setMatrixAt(i, place);
       this.tiles.setColorAt(i, color);
     }
@@ -190,8 +201,9 @@ export class ToyBoard extends BoardBase {
 
     this.goals.forEach((goal, i) => {
       const lit = i === (winner >= 0 ? winner : current);
-      goal.material.color.set(pawnColor(pawns[i])).lerp(this.base.material.color, lit ? 0 : 0.6);
-      goal.material.emissive.set(pawnColor(pawns[i]));
+      const own = pawnColor(goal.userData.pawn);
+      goal.material.color.set(own).lerp(this.base.material.color, lit ? 0 : 0.6);
+      goal.material.emissive.set(own);
       goal.material.emissiveIntensity = lit ? 0.35 : 0;
     });
     this.sky.intensity = dark ? 1.75 : 1.9;
@@ -205,7 +217,7 @@ export class ToyBoard extends BoardBase {
       this.paint();
       return;
     }
-    this.tween(650, () => this.paint()).then(() => this.paint());
+    this.tween(FADE_TIME, () => this.paint()).then(() => this.paint());
   }
 
   drawTarget(target) {
@@ -265,15 +277,108 @@ export class ToyBoard extends BoardBase {
     });
   }
 
-  async celebrate(winner) {
-    const mesh = this.pawns[winner];
-    const jump = height => this.tween(420, t => {
-      mesh.position.y = Math.sin(Math.PI * t) * height;
+  /** The pieces of the last game go up and vanish, then the ones of the next game come down. The board and the camera stay */
+  async change() {
+    const { generation } = this;
+    const leaving = [...this.pawns, ...this.fences.children, ...this.goals, ...this.trails.children]
+      .map(piece => ({ piece, y: piece.position.y, size: piece.scale.x }));
+    this.ghostPawn.visible = this.ghostFence.visible = false;
+    await this.tween(420, t => {
+      const s = ease(t);
+      for (const { piece, y, size } of leaving) {
+        piece.scale.setScalar(Math.max(0.001, size * (1 - s)));
+        if (!this.goals.includes(piece)) piece.position.y = y + s * 0.8;
+      }
+      this.paint();
     });
-    await jump(1);
-    await jump(0.7);
-    await jump(0.35);
-    mesh.position.y = 0;
+    if (generation !== this.generation) return;
+    this.buildPieces(this.state);
+    this.settle();
+    this.turn();
+    const coming = [...this.goals, ...this.pawns, ...this.fences.children];
+    coming.forEach(piece => piece.scale.setScalar(0.001));
+    await this.tween(760, t => {
+      coming.forEach((piece, i) => {
+        const s = ease(Math.min(1, Math.max(0, t * 1.5 - i * 0.05)));
+        piece.scale.setScalar(Math.max(0.001, s));
+        if (!this.goals.includes(piece)) piece.position.y = (1 - s) * 0.8;
+      });
+      this.paint();
+    });
+  }
+
+  /** How much a step of the winner is up, from 0 to 1 */
+  wayAt(step) {
+    return this.way === undefined ? 0 : bounce(this.way - step * 0.5);
+  }
+
+  /**
+   * The way of the winner comes up, a crown falls on the pawn while it jumps, the fences jump too, and the others fall over
+   */
+  async celebrate(winner) {
+    const { generation } = this;
+    const pawn = this.state.pawns[winner];
+    const mesh = this.pawns[winner];
+    const end = pawn.trail.length * 0.5 + 1;
+    await this.tween(Math.min(1100, 350 + pawn.trail.length * 60), t => {
+      if (!this.state) return;
+      this.way = t * end;
+      this.paint();
+    });
+    if (generation !== this.generation) return;
+    this.crown(mesh);
+    const from = mesh.rotation.y;
+    await this.tween(1700, t => {
+      const jump = Math.min(2.999, t * 3);
+      mesh.position.y = Math.sin(Math.PI * (jump % 1)) * [1.5, 0.9, 0.4][Math.floor(jump)];
+      mesh.rotation.y = from + ease(Math.min(1, t * 1.5)) * Math.PI * 4;
+      this.crowned.position.y = this.crowned.userData.y + 2.5 * (1 - Math.min(1, t * 3)) ** 2;
+      for (const fence of this.fences.children) {
+        const far = Math.hypot(fence.position.x - mesh.position.x, fence.position.z - mesh.position.z);
+        fence.position.y = Math.sin(Math.PI * Math.min(1, Math.max(0, t * 2.6 - far * 0.12))) * 0.9;
+      }
+      this.fallOver(bounce(t * 2.5 - 0.3));
+    });
+    mesh.rotation.y = from;
+  }
+
+  /** A ring of small fences on the head of the winner */
+  crown(mesh) {
+    if (this.crowned?.parent === mesh) return;
+    const material = plastic('#fff2da', { emissive: '#fff2da', emissiveIntensity: 0.25 });
+    const ring = [[0.24, 0], [0.29, 0], [0.31, 0.11], [0.27, 0.11], [0.24, 0]].map(([x, y]) => new THREE.Vector2(x, y));
+    this.crowned = new THREE.Mesh(new THREE.LatheGeometry(ring, 32), material);
+    for (let i = 0; i < 7; i++) {
+      const angle = i / 7 * 2 * Math.PI;
+      const point = new THREE.Mesh(slab(0.12, 0.05, 0.24, 0.02).translate(0, 0.27, 0), material);
+      point.position.set(Math.sin(angle) * 0.29, 0, Math.cos(angle) * 0.29);
+      point.rotation.y = angle;
+      this.crowned.add(point);
+    }
+    this.crowned.traverse(part => { part.castShadow = true; });
+    this.crowned.userData.y = 0.76;
+    this.crowned.position.y = 0.76;
+    mesh.add(this.crowned);
+  }
+
+  /** @param t 0 for pawns that stand, 1 for pawns that lie on the board */
+  fallOver(t) {
+    this.pawns.forEach((pawn, i) => {
+      if (i === this.state?.winner) return;
+      pawn.rotation.z = -t * Math.PI * 0.47;
+      pawn.position.y = t * 0.27;
+      pawn.position.x = this.x((this.state?.pawns[i].x ?? 0) + 0.5) - t * 0.38;
+    });
+  }
+
+  finish() {
+    const { winner } = this.state;
+    this.way = Infinity;
+    this.crown(this.pawns[winner]);
+    this.fallOver(1);
+    this.pawns[winner].position.y = 0.07;
+    this.fences.children.forEach(fence => { fence.position.y = 0; });
+    this.paint();
   }
 
   // ---- Camera ----
@@ -397,6 +502,13 @@ export class ToyBoard extends BoardBase {
 function bounce(t) {
   const p = Math.min(1, Math.max(0, t)) - 1;
   return 1 + 2.7 * p ** 3 + 1.7 * p ** 2;
+}
+
+const plastic = (color, more) => new THREE.MeshStandardMaterial({ color, roughness: 0.62, ...more });
+
+function dispose(object) {
+  object.geometry?.dispose();
+  object.material?.dispose();
 }
 
 function pawnColor({ color }) {

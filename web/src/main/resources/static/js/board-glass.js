@@ -6,6 +6,8 @@ const SVG = 'http://www.w3.org/2000/svg';
 const CELL = 100;
 const RIM = 46;
 const LIGHT_LOST_PER_STEP = 0.115;
+const WAY_DELAY = 70;
+const CROWN = 'M-22 12L-27-14-12-3 0-22 12-3 27-14 22 12z';
 
 // Each pane is cut in one of these ways, so that the window doesn't look like a grid
 const CUTS = ['7 93 93 30 93 93', '7 7 60 7 30 93 7 93', '93 7 93 70 20 7', '7 50 93 80 93 93 7 93'];
@@ -113,7 +115,7 @@ export class GlassBoard extends BoardBase {
       this.panes[i].style.setProperty('--light', `${light * 100}%`);
       this.panes[i].style.setProperty('--lit', light);
       // The light takes its time to go through the corridors
-      this.panes[i].style.setProperty('--delay', `${hasMotion() ? Math.min(distance, 20) * 28 : 0}ms`);
+      if (!full) this.panes[i].style.setProperty('--delay', `${hasMotion() ? Math.min(distance, 20) * 28 : 0}ms`);
     });
     this.glow.setAttribute('cx', (pawn.x + 0.5) * CELL);
     this.glow.setAttribute('cy', (pawn.y + 0.5) * CELL);
@@ -159,9 +161,31 @@ export class GlassBoard extends BoardBase {
     return this.tween(260, t => placeFence(bar, fence, ease(t)));
   }
 
-  async celebrate() {
+  /** The way of the winner lights up step by step, then the whole window. The other gems go out */
+  async celebrate(winner) {
+    const { trail } = this.state.pawns[winner];
+    this.lightWay();
+    await this.tween(300 + trail.length * WAY_DELAY, () => {});
+    if (!this.state) return;
+    this.finish();
+    await this.tween(900, t => placePawn(this.pawns[winner], this.state?.pawns[winner] ?? trail.at(-1), 1 + Math.sin(Math.PI * t) * 0.7, t * 360));
+  }
+
+  lightWay() {
+    const { pawns, winner, cols } = this.state;
+    pawns[winner].trail.forEach(({ x, y }, i) => {
+      const pane = this.panes[y * cols + x];
+      pane.dataset.color = pawns[winner].color;
+      pane.style.setProperty('--delay', `${hasMotion() ? i * WAY_DELAY : 0}ms`);
+    });
+  }
+
+  finish() {
+    const { winner } = this.state;
+    this.lightWay();
     this.shine(true);
-    await this.tween(900, () => {});
+    this.pawns.forEach((pawn, i) => pawn.classList.toggle('out', i !== winner));
+    if (!this.pawns[winner].querySelector('.crown')) this.pawns[winner].append(shape('path', { class: 'crown', d: CROWN }));
   }
 
   face() {
@@ -180,8 +204,8 @@ export class GlassBoard extends BoardBase {
   }
 }
 
-function placePawn(node, { x, y }) {
-  node.setAttribute('transform', `translate(${(x + 0.5) * CELL} ${(y + 0.5) * CELL})`);
+function placePawn(node, { x, y }, size = 1, angle = 0) {
+  node.setAttribute('transform', `translate(${(x + 0.5) * CELL} ${(y + 0.5) * CELL}) rotate(${angle}) scale(${size})`);
 }
 
 /** @param size From 0 to 1: a new fence grows from its middle */

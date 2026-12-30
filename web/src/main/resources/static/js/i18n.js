@@ -91,12 +91,16 @@ export const texts = {
     'clock': 'Time left',
     'clock.stopped': 'Timer stopped until the next move',
     'player.you': 'You',
-    'player.computer': 'Computer',
     'player.free': 'Free seat',
     'player.away': 'Disconnected',
     'player.steps': { one: '{count} step to go', other: '{count} steps to go' },
     'player.arrived': 'Arrived',
     'player.fences': { one: '{count} fence left', other: '{count} fences left' },
+    'log': 'Last turns',
+    'log.move': 'to {cell}',
+    'log.fence': 'fence at {cell}',
+    'log.skip': 'can’t move',
+    'log.timeout': 'too slow',
     'act.move': 'Move',
     'act.fence': 'Place a fence',
     'act.turn': 'Turn it',
@@ -245,12 +249,16 @@ export const texts = {
     'clock': 'Temps restant',
     'clock.stopped': 'Minuteur arrêté jusqu’au prochain coup',
     'player.you': 'Toi',
-    'player.computer': 'Ordinateur',
     'player.free': 'Place libre',
     'player.away': 'Déconnecté',
     'player.steps': { one: 'Encore {count} pas', other: 'Encore {count} pas' },
     'player.arrived': 'Arrivé',
     'player.fences': { one: '{count} barrière', other: '{count} barrières' },
+    'log': 'Derniers tours',
+    'log.move': 'en {cell}',
+    'log.fence': 'barrière en {cell}',
+    'log.skip': 'bloqué',
+    'log.timeout': 'trop lent',
     'act.move': 'Se déplacer',
     'act.fence': 'Poser une barrière',
     'act.turn': 'La tourner',
@@ -331,5 +339,6 @@ export function translatePage() {
     }));
   }
   for (const node of document.querySelectorAll('[data-t-label]')) node.setAttribute('aria-label', t(node.dataset.tLabel));
+  for (const node of document.querySelectorAll('[data-t-title]')) node.title = t(node.dataset.tTitle);
   document.querySelector('meta[name="description"]').content = t('description');
 }

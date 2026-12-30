@@ -14,6 +14,15 @@ export class ApiError extends Error {
   }
 }
 
+// A page that stayed open while the server was updated would mix its old files with the new ones: it loads itself again.
+// The game is on the server, so nothing is lost
+let version = null;
+function checkVersion(response) {
+  const current = response.headers.get('Site-Version');
+  version ??= current;
+  if (current && current !== version) setTimeout(() => location.reload(), 300);
+}
+
 async function request(method, path, body) {
   let response;
   try {
@@ -25,6 +34,7 @@ async function request(method, path, body) {
   } catch {
     throw new ApiError(0, 'offline');
   }
+  checkVersion(response);
   if (response.ok) return response;
   const code = response.status === 413 ? 'too-big' : (await response.json().catch(() => ({}))).error;
   throw new ApiError(response.status, `error.${code}` in texts.en ? code : 'unknown');
@@ -34,6 +44,7 @@ const json = async (...args) => (await request(...args)).json();
 const at = id => `/${encodeURIComponent(id)}`;
 
 export const api = {
+  version: () => fetch('/api/version').then(checkVersion, () => {}),
   create: game => json('POST', '', game),
   load: save => json('POST', '/load', { save }),
   get: id => json('GET', at(id)),

@@ -32,9 +32,11 @@ class PlayerFilter extends OncePerRequestFilter {
 
     private final SecureRandom random = new SecureRandom();
     private final GameSettings settings;
+    private final SiteVersion version;
 
-    PlayerFilter(GameSettings settings) {
+    PlayerFilter(GameSettings settings, SiteVersion version) {
         this.settings = settings;
+        this.version = version;
     }
 
     @Override
@@ -48,6 +50,7 @@ class PlayerFilter extends OncePerRequestFilter {
 
         if (request.getRequestURI().startsWith("/api/")) {
             response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+            response.setHeader(SiteVersion.HEADER, version.value());
             String site = request.getHeader("Sec-Fetch-Site");
             boolean changes = !request.getMethod().equals("GET") && !request.getMethod().equals("HEAD");
             // Another site can't make a browser play. The cookie is also SameSite=Strict

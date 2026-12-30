@@ -23,8 +23,8 @@ export class BoardBase {
    * @param host Element of the page that holds the board
    * @param surface Element where this board draws
    */
-  constructor(host, surface, { onPlay, onPoint, onTurn } = {}) {
-    Object.assign(this, { host, surface, onPlay, onPoint, onTurn });
+  constructor(host, surface, { onPlay, onPoint, onTurn, onWin } = {}) {
+    Object.assign(this, { host, surface, onPlay, onPoint, onTurn, onWin });
     this.state = null;
     this.tool = 'move';
     this.target = null;
@@ -45,7 +45,8 @@ export class BoardBase {
   show(state) {
     const { generation } = this;
     this.waiting++;
-    this.queue = this.queue.then(() => {
+    // If something goes wrong in a turn, the next one draws the whole board again
+    this.queue = this.queue.catch(() => { this.state = null; }).then(() => {
       this.waiting--;
       return generation === this.generation ? this.apply(state) : undefined;
     });
@@ -54,8 +55,13 @@ export class BoardBase {
 
   /** Forget the game, and the turns that are still waiting */
   clear() {
-    this.generation++;
+    this.cut();
     this.state = null;
+  }
+
+  /** Stop here, and forget the turns that are still waiting */
+  cut() {
+    this.generation++;
     this.target = null;
     this.busy = true;
     for (const tween of this.tweens) tween.end();
@@ -82,7 +88,10 @@ export class BoardBase {
       this.settle();
       if (state.winner >= 0) {
         this.paint();
+        if (this.animates) this.onWin?.(state.winner);
         await this.celebrate(state.winner);
+        if (isOld()) return;
+        this.finish();
       } else {
         const turning = this.turn();
         this.onTurn?.(); // The names change place with the board
@@ -90,12 +99,17 @@ export class BoardBase {
       }
       if (isOld()) return;
     } else {
-      this.build(state);
-      this.side = this.options.side;
-      this.settle();
-      this.face();
-      if (this.options.entrance) await this.enter();
+      if (this.options.entrance && before?.cols === state.cols && before.rows === state.rows) {
+        await this.change();
+      } else {
+        this.build(state);
+        this.side = this.options.side;
+        this.settle();
+        this.face();
+        if (this.options.entrance) await this.enter();
+      }
       if (isOld()) return;
+      if (state.winner >= 0) this.finish();
       this.repaint(); // The colors of the page may still be fading to the ones of this mode
     }
     this.busy = false;
@@ -116,6 +130,16 @@ export class BoardBase {
 
   /** Put the pieces on an empty board */
   async enter() {}
+
+  /** Replace the pieces by the ones of another game, on the same board */
+  async change() {
+    this.build(this.state);
+    this.settle();
+    this.turn();
+  }
+
+  /** How the board stays after a victory */
+  finish() {}
 
   /** Run a movement. Without animations, only its end is shown */
   tween(time, step) {

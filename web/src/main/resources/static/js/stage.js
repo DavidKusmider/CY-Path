@@ -98,6 +98,11 @@ export class Stage {
     await this.board.queue;
   }
 
+  /** Stop the game that is shown, but keep its pieces until the next one */
+  cut() {
+    this.board?.cut();
+  }
+
   clear() {
     this.state = null;
     this.board?.clear();

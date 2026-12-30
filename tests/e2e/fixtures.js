@@ -11,7 +11,8 @@ export const test = base.extend({
       });
       page.on('pageerror', error => problems.push(error.stack));
       page.on('requestfailed', request => {
-        if (!request.url().endsWith('/events')) problems.push(`${request.url()} ${request.failure()?.errorText}`);
+        // A page that closes stops these two
+        if (!/\/(events|version)$/.test(request.url())) problems.push(`${request.url()} ${request.failure()?.errorText}`);
       });
       page.on('request', request => {
         const { protocol, host } = new URL(request.url());

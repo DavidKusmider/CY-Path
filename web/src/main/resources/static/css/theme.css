@@ -45,6 +45,8 @@
   --glow: color-mix(in srgb, var(--night) 60%, var(--c2));
   --ink: color-mix(in srgb, #fff 84%, var(--c1));
   --soft: color-mix(in srgb, var(--ink) 80%, var(--bg));
+  --name-mix: #fff;
+  --name-part: 72%;
   --panel: color-mix(in srgb, #201d50 72%, var(--c2));
   --panel-edge: #0a0824;
   --line: color-mix(in srgb, var(--ink) 18%, transparent);
@@ -64,6 +66,8 @@
   --glow: color-mix(in srgb, #fff 78%, var(--c1));
   --ink: var(--navy);
   --soft: color-mix(in srgb, var(--ink) 84%, var(--bg));
+  --name-mix: var(--navy);
+  --name-part: 45%;
   --panel: #fff;
   --panel-edge: color-mix(in srgb, var(--c2) 60%, var(--navy));
   --line: color-mix(in srgb, var(--ink) 20%, transparent);
@@ -77,4 +81,4 @@
 }
 
 /* The player can turn the animations off. They start off when the system asks for less motion */
-[data-motion="on"] { transition: --c1 .6s, --c2 .6s, --c3 .6s; }
+[data-motion="on"] { transition: --c1 1.1s ease-in-out, --c2 1.1s ease-in-out, --c3 1.1s ease-in-out; }

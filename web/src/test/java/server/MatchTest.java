@@ -109,6 +109,21 @@ class MatchTest {
     }
 
     @Test
+    void lastTurnsKnowTheirPawn() {
+        Match match = match(Mode.NET, 2, 0);
+        assertEquals(List.of(), match.view("ann", List.of()).last());
+        match.join("bob", "Bob");
+        match.move("ann", 4, 7);
+        match.placeFence("bob", "h", 0, 3);
+        assertEquals(List.of(new GameView.LastTurn(0, Turn.move(4, 7)), new GameView.LastTurn(1, Turn.fence("h", 0, 3))), match.view("ann", List.of()).last());
+
+        Match finished = match(Mode.NET, 2, 0);
+        finished.join("bob", "Bob");
+        playUntilTheEnd(finished, "ann", "bob");
+        assertEquals(List.of(1, 0, 1, 0), finished.view("ann", List.of()).last().stream().map(GameView.LastTurn::pawn).toList(), "Ann played the last turn");
+    }
+
+    @Test
     void storageKeepsEverything() {
         Match match = match(Mode.NET, 2, 30);
         match.join("bob", "Bob");
@@ -174,7 +189,7 @@ class MatchTest {
 
         Instant next = match.startClock(Duration.ZERO);
         assertTrue(match.timeout(match.version(), next));
-        assertTrue(match.view("ann", List.of()).timeout());
+        assertEquals(new GameView.LastTurn(1, Turn.of(Turn.Type.TIMEOUT)), match.view("ann", List.of()).last().getLast());
         assertEquals(0, match.view("ann", List.of()).current());
         for (int i = 0; i < 3; i++) {
             assertTrue(match.timeout(match.version(), match.startClock(Duration.ZERO)));
