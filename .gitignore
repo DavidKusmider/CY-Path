@@ -15,3 +15,6 @@ src/main/resources/data/saves
 target/
 data/
 .env
+node_modules/
+test-results/
+playwright-report/

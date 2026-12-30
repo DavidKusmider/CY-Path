@@ -1,0 +1,66 @@
+/* CY Path theme: every color, font and size of the site is here.
+   The three colors of the current mode are --c1, --c2 and --c3. All the others are made from them. */
+
+@font-face { font-family: Unbounded; src: url(/fonts/unbounded.woff2) format("woff2"); font-weight: 200 900; font-display: swap; }
+@font-face { font-family: Figtree; src: url(/fonts/figtree.woff2) format("woff2"); font-weight: 300 900; font-display: swap; }
+
+/* Registered as colors, so that they can fade from one mode to the next */
+@property --c1 { syntax: "<color>"; inherits: true; initial-value: #99ccff; }
+@property --c2 { syntax: "<color>"; inherits: true; initial-value: #9999ff; }
+@property --c3 { syntax: "<color>"; inherits: true; initial-value: #c7a6ff; }
+
+/* Watercolour set */
+[data-mode="home"] { --c1: #d9f06a; --c2: #8cf29a; --c3: #6fdcc6; }
+[data-mode="two"]  { --c1: #99ccff; --c2: #9999ff; --c3: #c7a6ff; }
+[data-mode="four"] { --c1: #c59bff; --c2: #e48be6; --c3: #ff9ad0; }
+[data-mode="cpu"]  { --c1: #99ffff; --c2: #66dde6; --c3: #73b8ff; }
+[data-mode="net"]  { --c1: #ffe08a; --c2: #ffb27a; --c3: #ff8fa6; }
+
+:root {
+  --yellow: #ffd23f;
+  --blue: #3d7bff;
+  --red: #ff5a5f;
+  --green: #2fbf71;
+
+  --night: #17143d;
+  --navy: #1b1947;
+
+  --display: Unbounded, "Trebuchet MS", sans-serif;
+  --body: Figtree, "Segoe UI", sans-serif;
+
+  --text-small: .9375rem;
+  --text: 1.0625rem;
+  --text-large: 1.3125rem;
+  --title: 1.5625rem;
+
+  --space: 1rem;
+  --edge: clamp(1.25rem, 4vw, 3.75rem);
+  --radius: 1rem;
+}
+
+/* Dark theme, the default one */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: color-mix(in srgb, var(--night) 80%, var(--c2));
+  --glow: color-mix(in srgb, var(--night) 60%, var(--c2));
+  --ink: color-mix(in srgb, #fff 84%, var(--c1));
+  --soft: color-mix(in srgb, var(--ink) 80%, var(--bg));
+  --panel: color-mix(in srgb, #201d50 72%, var(--c2));
+  --panel-edge: #0a0824;
+  --line: color-mix(in srgb, var(--ink) 18%, transparent);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: color-mix(in srgb, #fff 62%, var(--c2));
+  --glow: color-mix(in srgb, #fff 78%, var(--c1));
+  --ink: var(--navy);
+  --soft: color-mix(in srgb, var(--ink) 84%, var(--bg));
+  --panel: #fff;
+  --panel-edge: color-mix(in srgb, var(--c2) 60%, var(--navy));
+  --line: color-mix(in srgb, var(--ink) 20%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root { transition: --c1 .6s, --c2 .6s, --c3 .6s; }
+}

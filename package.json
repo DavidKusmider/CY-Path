@@ -1,0 +1,17 @@
+{
+  "name": "cypath-tools",
+  "private": true,
+  "description": "Tests in a real browser, and the libraries served by the site",
+  "type": "module",
+  "scripts": {
+    "vendor": "node tools/vendor/build.mjs",
+    "test": "playwright test --config tests/e2e/playwright.config.js"
+  },
+  "devDependencies": {
+    "@fontsource-variable/figtree": "6.0.1",
+    "@fontsource-variable/unbounded": "6.0.2",
+    "@playwright/test": "1.63.0",
+    "esbuild": "0.28.2",
+    "three": "0.188.0"
+  }
+}

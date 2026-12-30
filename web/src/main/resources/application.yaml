@@ -1,0 +1,42 @@
+spring:
+  application:
+    name: cypath
+  threads:
+    virtual:
+      enabled: true
+  servlet:
+    multipart:
+      enabled: false
+  mvc:
+    async:
+      request-timeout: -1
+  web:
+    resources:
+      cache:
+        cachecontrol:
+          no-cache: true
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+  server-header: ""
+  error:
+    include-message: never
+  compression:
+    enabled: true
+    mime-types: text/html,text/css,text/javascript,application/json,image/svg+xml
+  servlet:
+    session:
+      tracking-modes: cookie
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+cypath:
+  # A game that nobody touched for this long is removed
+  game-lifetime: 24h
+  max-games: 5000
+  # Time left to the camera before the computer plays
+  computer-delay: 1300ms
+  # Set it to true when the site is served over HTTPS
+  secure-cookies: ${SECURE_COOKIES:false}
