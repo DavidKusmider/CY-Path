@@ -1,6 +1,14 @@
 spring:
   application:
     name: cypath
+  datasource:
+    # One file. Each change is written at once, so a crash doesn't lose a turn
+    url: jdbc:h2:file:${DATA_DIR:./data}/cypath;WRITE_DELAY=0;DB_CLOSE_ON_EXIT=FALSE
+    username: cypath
+    password: ""
+  sql:
+    init:
+      mode: always
   threads:
     virtual:
       enabled: true
@@ -33,10 +41,14 @@ management:
       exposure:
         include: health
 cypath:
-  # A game that nobody touched for this long is removed
-  game-lifetime: 24h
-  max-games: 5000
+  # A game that nobody touched for this long is removed, with its replays
+  game-lifetime: 30d
+  # A game that nobody watches leaves the memory after this time. It stays in the database
+  memory-lifetime: 30m
+  max-games: 20000
   # Time left to the camera before the computer plays
   computer-delay: 1300ms
+  # Time given back at each turn, because the board moves before the player can play
+  clock-margin: 1500ms
   # Set it to true when the site is served over HTTPS
   secure-cookies: ${SECURE_COOKIES:false}

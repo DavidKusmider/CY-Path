@@ -20,7 +20,7 @@ export default defineConfig({
     { name: 'mobile', use: { ...devices['Pixel 7'] }, testMatch: /mobile/ },
   ],
   webServer: process.env.BASE_URL ? undefined : {
-    command: 'java -jar ../../web/target/cypath-web.jar --server.port=8095',
+    command: 'java -jar ../../web/target/cypath-web.jar --server.port=8095 --spring.datasource.url=jdbc:h2:mem:cypath',
     url: `${baseURL}/actuator/health`,
   },
 });

@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { expect, gameId, keys, player, startGame, state, test, turn } from './fixtures.js';
+import { almostWin, display, expect, gameId, keys, player, startGame, state, test, turn } from './fixtures.js';
 
 const post = (page, action, data) => page.request.post(`/api/games/${gameId(page)}/${action}`, { data });
 
@@ -20,28 +20,72 @@ test('two players: the board turns to the player who plays', async ({ page }) =>
   expect((await state(page)).pawns[1]).toMatchObject({ x: 4, y: 1 });
 });
 
-test('the mouse moves a pawn and places a fence where it points', async ({ page }) => {
-  await startGame(page, 'Two players');
-  await page.getByRole('button', { name: 'From above' }).click();
-  await page.waitForTimeout(1200);
-  // From above, the board is a square in the middle of the canvas
-  const box = await page.locator('#game-board').boundingBox();
-  const at = (x, y) => {
-    const cell = box.height * 0.97 / 9.84;
-    return [box.x + box.width / 2 + (x - 4.5) * cell, box.y + box.height / 2 + (y - 4.5) * cell];
-  };
-  await page.mouse.click(...at(4.5, 7.5));
-  await expect(turn(page)).toHaveText('Blue, your turn');
-  expect((await state(page)).pawns[0]).toMatchObject({ x: 4, y: 7 });
+// Each board must find the cell and the fence that are under the pointer
+for (const [view, scale] of [['From above', height => height * 0.97 / 9.84], ['Stained glass', height => height / 9.92]]) {
+  test(`${view}: everybody is seen from the same side, and the mouse plays where it points`, async ({ page }) => {
+    await startGame(page, 'Two players');
+    await display(page, view);
+    await page.waitForTimeout(1200);
+    const box = await page.locator('#game-board').boundingBox();
+    const at = (x, y) => [box.x + box.width / 2 + (x - 4.5) * scale(box.height), box.y + box.height / 2 + (y - 4.5) * scale(box.height)];
+    await page.mouse.click(...at(4.5, 7.5));
+    await expect(turn(page)).toHaveText('Blue, your turn');
+    expect((await state(page)).pawns[0]).toMatchObject({ x: 4, y: 7 });
 
-  // The board is now seen by Blue: the point (3.3, 3) of the screen is the point (5.7, 6) of the board
-  await page.waitForTimeout(1200);
+    await expect(player(page, 'yellow')).toHaveAttribute('data-seat', 'near');
+    await page.waitForTimeout(600);
+    await page.getByRole('button', { name: 'Place a fence' }).click();
+    await page.mouse.move(...at(3.3, 3));
+    await page.mouse.click(...at(3.3, 3));
+    await expect(turn(page)).toHaveText('Yellow, your turn');
+    expect((await state(page)).fences).toEqual([{ o: 'h', x: 2, y: 3 }]);
+    await expect(player(page, 'blue')).toContainText('9 fences left');
+  });
+}
+
+test('the board changes in the middle of a turn, and the fence that was taken stays', async ({ page }) => {
+  await startGame(page, 'Two players');
+  const board = page.locator('#game-board');
+  await expect(board.locator('canvas')).toBeVisible();
   await page.getByRole('button', { name: 'Place a fence' }).click();
-  await page.mouse.move(...at(3.3, 3));
-  await page.mouse.click(...at(3.3, 3));
+  await display(page, 'Stained glass');
+  await expect(board.locator('svg')).toBeVisible();
+  await expect(board.locator('canvas')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Place a fence' })).toHaveAttribute('aria-pressed', 'true');
+  await keys(page, 'ArrowUp', 'ArrowUp', 'Enter');
+  await expect(board.locator('.fence')).toHaveCount(1);
+  await page.keyboard.press('v');
+  await expect(board.locator('canvas')).toBeVisible();
+  await expect(player(page, 'blue')).toHaveAttribute('data-seat', 'near');
+  await keys(page, 'ArrowUp', 'Enter');
+  await page.keyboard.press('v');
+  await page.keyboard.press('v');
+  await expect(board.locator('.fence')).toHaveCount(1);
+  await page.reload();
+  await expect(board.locator('svg')).toBeVisible();
+});
+
+test('the light of the stained glass goes around the fences', async ({ page }) => {
+  await startGame(page, 'Two players');
+  await display(page, 'Stained glass');
+  const light = (x, y) => page.locator('.pane').nth(y * 9 + x).evaluate(pane => parseFloat(pane.style.getPropertyValue('--light')));
+  const before = await light(4, 6);
+  expect(before).toBeGreaterThan(await light(4, 3));
+  await post(page, 'fence', { o: 'h', x: 4, y: 8 });
+  await post(page, 'move', { x: 4, y: 1 });
   await expect(turn(page)).toHaveText('Yellow, your turn');
-  expect((await state(page)).fences).toEqual([{ o: 'h', x: 5, y: 6 }]);
-  await expect(player(page, 'blue')).toContainText('9 fences left');
+  await expect.poll(() => light(4, 6)).toBeLessThan(before);
+});
+
+test('without animations, the board turns at once', async ({ page }) => {
+  await startGame(page, 'Two players');
+  await display(page, 'Animations');
+  await expect(page.locator('html')).toHaveAttribute('data-motion', 'off');
+  await keys(page, 'ArrowUp', 'Enter');
+  await expect(player(page, 'blue')).toHaveAttribute('data-seat', 'near', { timeout: 1500 });
+  const first = await page.locator('#game-board').screenshot();
+  await page.waitForTimeout(700);
+  expect((await page.locator('#game-board').screenshot()).equals(first)).toBe(true);
 });
 
 test('a refused fence says why, and the turn stays', async ({ page }) => {
@@ -55,7 +99,7 @@ test('a refused fence says why, and the turn stays', async ({ page }) => {
   for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowUp');
   await expect(page.locator('#spoken')).toContainText('not allowed');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('alert')).toContainText("A fence can't go there");
+  await expect(page.getByRole('alert')).toContainText('A fence can’t go there');
   await expect(turn(page)).toHaveText('Blue, your turn');
 });
 
@@ -72,11 +116,7 @@ test('four players: everybody plays in turn, seen from their side', async ({ pag
 
 test('a whole game is won, then played again', async ({ page }) => {
   await startGame(page, 'Two players');
-  for (let y = 7; y > 0; y--) {
-    expect((await post(page, 'move', { x: 4, y })).status()).toBe(200);
-    const blue = (await state(page)).moves.find(move => move.x !== 4);
-    await post(page, 'move', blue);
-  }
+  await almostWin(page);
   await page.reload();
   await expect(turn(page)).toHaveText('Yellow, your turn');
   await page.waitForTimeout(600);
@@ -84,16 +124,18 @@ test('a whole game is won, then played again', async ({ page }) => {
   await expect(turn(page)).toHaveText('Yellow wins!');
   await expect(page.getByRole('button', { name: 'Save' })).toBeHidden();
   await page.getByRole('button', { name: 'Play again' }).click();
-  await expect(turn(page)).toHaveText('Yellow, your turn');
+  // Everybody takes the seat of the player before, so that the other one starts
+  await expect(turn(page)).toHaveText('Blue, your turn');
+  await expect(player(page, 'yellow')).toContainText('Blue');
   expect((await state(page)).round).toBe(2);
 });
 
 for (const level of ['easy', 'normal', 'hard']) {
   test(`against the computer, ${level}`, async ({ page }) => {
-    await startGame(page, 'Against the computer', level);
+    await startGame(page, 'Against the computer', { level });
     await expect(turn(page)).toHaveText('Your turn');
     await keys(page, 'ArrowUp', 'Enter');
-    await expect(turn(page)).toHaveText('The computer is thinking');
+    await expect(turn(page)).toHaveText(/ is thinking$/);
     await expect(player(page, 'blue')).toHaveAttribute('data-seat', 'near');
     await expect(turn(page)).toHaveText('Your turn');
     await expect(player(page, 'yellow')).toHaveAttribute('data-seat', 'near');
@@ -101,41 +143,44 @@ for (const level of ['easy', 'normal', 'hard']) {
   });
 }
 
-test('"Stay on my side" keeps the camera behind you', async ({ page }) => {
-  await startGame(page, 'Against the computer', 'easy');
-  await page.getByRole('button', { name: 'Stay on my side' }).click();
+test('the camera can stay behind you', async ({ page }) => {
+  await startGame(page, 'Against the computer', { level: 'easy' });
+  await display(page, 'Turn to the player who plays');
   await page.waitForTimeout(300);
   await keys(page, 'ArrowUp', 'Enter');
-  await expect(turn(page)).toHaveText('The computer is thinking');
+  await expect(turn(page)).toHaveText(/ is thinking$/);
   await expect(player(page, 'yellow')).toHaveAttribute('data-seat', 'near');
 });
 
 test('online: two browsers play together, a third one watches', async ({ browser, page, watch, baseURL }) => {
-  await startGame(page, 'Online with a friend');
-  await expect(turn(page)).toHaveText('Invite your friend');
-  const link = await page.getByLabel('Link for your friend').inputValue();
+  await startGame(page, 'Online with friends');
+  await expect(turn(page)).toHaveText('Invite your friends');
+  const link = await page.getByLabel('Link for your friends').inputValue();
   expect(link).toBe(page.url());
 
   const friendContext = await browser.newContext({ baseURL });
   const friend = watch(await friendContext.newPage());
   await friend.goto(link);
-  await expect(turn(friend)).toHaveText('A friend invites you to play');
+  await expect(turn(friend)).toHaveText('You are invited to play');
+  await friend.getByLabel('Your name').fill('<b>Bob</b>');
   await friend.getByRole('button', { name: 'Join the game' }).click();
-  await expect(turn(friend)).toHaveText('Your friend is playing');
+  await expect(turn(friend)).toHaveText('Yellow is playing');
+  // A name is only text
+  await expect(player(page, 'blue').locator('strong')).toHaveText('<b>Bob</b>');
   await expect(turn(page)).toHaveText('Your turn');
 
   await keys(page, 'ArrowUp', 'Enter');
-  await expect(turn(page)).toHaveText('Your friend is playing');
+  await expect(turn(page)).toHaveText('<b>Bob</b> is playing');
   await expect(turn(friend)).toHaveText('Your turn');
   await expect(player(friend, 'blue')).toHaveAttribute('data-seat', 'near');
 
   // A third browser sees the game but can't play, and it never receives the id of a player
   const other = watch(await (await browser.newContext({ baseURL })).newPage());
   await other.goto(link);
-  await expect(turn(other)).toHaveText('Blue plays');
+  await expect(turn(other)).toHaveText('<b>Bob</b> is playing');
   await expect(other.locator('#acts')).toHaveText('You are watching this game.');
   expect((await post(other, 'move', { x: 4, y: 1 })).status()).toBe(403);
-  expect((await post(other, 'join')).status()).toBe(409);
+  expect((await post(other, 'join', {})).status()).toBe(409);
   // A player can't play for the other one
   expect((await post(page, 'move', { x: 4, y: 1 })).status()).toBe(409);
 
@@ -143,7 +188,7 @@ test('online: two browsers play together, a third one watches', async ({ browser
   await expect(turn(page)).toHaveText('Your turn');
   await friendContext.close();
   await keys(page, 'ArrowUp', 'Enter');
-  await expect(turn(page)).toHaveText('Your friend is disconnected', { timeout: 25_000 });
+  await expect(turn(page)).toHaveText('<b>Bob</b> is disconnected', { timeout: 25_000 });
 });
 
 test('a saved game is loaded again, and a changed file is refused', async ({ page }) => {
@@ -169,7 +214,7 @@ test('a saved game is loaded again, and a changed file is refused', async ({ pag
   await page.goto('/');
   for (const wrong of ['not a save', save.replace('"nbRemainingFences": 9', '"nbRemainingFences": 900')]) {
     await page.locator('#file').setInputFiles({ name: 'a.json', mimeType: 'application/json', buffer: Buffer.from(wrong) });
-    await expect(page.getByRole('alert')).toContainText("isn't a CY Path save");
+    await expect(page.getByRole('alert')).toContainText('isn’t a CY Path save');
     await expect(page).toHaveURL('/');
   }
 });
@@ -183,5 +228,74 @@ test('the menu keeps the last game, and an unknown game has its own page', async
   await expect(page).toHaveURL(url);
   await expect(turn(page)).toHaveText('Yellow, your turn');
   await page.goto('/game/aaaaaaaaaa');
-  await expect(page.getByRole('heading', { name: 'This game is over' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'This game doesn’t exist any more' })).toBeVisible();
+});
+
+test('online with four players: the game starts when everybody is here', async ({ browser, page, watch, baseURL }) => {
+  await startGame(page, 'Online with friends', { players: '4' });
+  await expect(page.locator('#acts')).toContainText('3 more players');
+  const pages = [page];
+  for (const name of ['Bob', 'Cat', 'Dan']) {
+    const friend = watch(await (await browser.newContext({ baseURL })).newPage());
+    await friend.goto(page.url());
+    await expect(turn(page)).toHaveText('Invite your friends');
+    await friend.getByLabel('Your name').fill(name);
+    await friend.getByRole('button', { name: 'Join the game' }).click();
+    pages.push(friend);
+  }
+  for (const [i, color] of ['yellow', 'blue', 'red', 'green'].entries()) {
+    await expect(turn(pages[i])).toHaveText('Your turn');
+    await expect(player(pages[i], color)).toHaveAttribute('data-seat', 'near');
+    await expect(turn(pages[(i + 1) % 4])).toHaveText(`${['Yellow', 'Bob', 'Cat', 'Dan'][i]} is playing`);
+    await keys(pages[i], 'ArrowUp', 'Enter');
+  }
+  await expect(turn(page)).toHaveText('Your turn');
+});
+
+test('the timer: a player who is too slow loses the turn', async ({ page }) => {
+  test.setTimeout(80_000);
+  await startGame(page, 'Two players', { seconds: '30' });
+  await expect(page.getByRole('timer')).toHaveText(/^0:(30|2\d)$/);
+  await expect(page.getByRole('timer')).toHaveText('0:09', { timeout: 30_000 });
+  await expect(page.locator('#clock')).toHaveClass(/late/);
+  await expect(page.getByRole('alert')).toHaveText('Time’s up: Yellow loses the turn.', { timeout: 15_000 });
+  await expect(turn(page)).toHaveText('Blue, your turn');
+  expect((await state(page)).pawns[0]).toMatchObject({ x: 4, y: 8 });
+  await keys(page, 'ArrowUp', 'Enter');
+  await expect(page.getByRole('timer')).toHaveText(/^0:(30|2\d)$/);
+});
+
+test('a finished game is watched again, turn by turn', async ({ browser, page, watch, baseURL }) => {
+  page.expected = /409/;
+  await startGame(page, 'Two players');
+  await post(page, 'fence', { o: 'v', x: 1, y: 6 });
+  await post(page, 'move', { x: 3, y: 0 });
+  await almostWin(page);
+  expect((await page.request.get(`/api/games/${gameId(page)}/replay/1`)).status()).toBe(409);
+  await post(page, 'move', { x: 4, y: 0 });
+  await expect(turn(page)).toHaveText('Yellow wins!');
+  await page.getByRole('button', { name: 'Watch the replay' }).click();
+  await expect(page).toHaveURL(/\/replay\/1$/);
+
+  // It plays alone, then the buttons, the arrows and the slider choose a turn
+  const text = page.locator('#turn-text');
+  await expect(text).toHaveText('Yellow places a fence at B7');
+  await page.getByRole('button', { name: 'End' }).click();
+  await expect(text).toHaveText('Yellow goes to E1');
+  await expect(page.locator('#acts')).toContainText('Turn 17 of 17');
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('#acts')).toContainText('Turn 16 of 17');
+  await page.getByRole('slider').fill('2');
+  await expect(text).toHaveText('Blue goes to D1');
+  await page.getByRole('button', { name: 'Start' }).click();
+  await expect(text).toHaveText('Start of the game');
+
+  // The link works for a friend, and the menu keeps it
+  const friend = watch(await (await browser.newContext({ baseURL })).newPage());
+  await friend.goto(page.url());
+  await expect(turn(friend)).toHaveText('Replay');
+  await page.goto('/');
+  await expect(page.locator('#last-list')).toHaveText(/^Yellow won against Blue/);
+  await page.getByRole('link', { name: 'Watch the replay' }).click();
+  await expect(turn(page)).toHaveText('Replay');
 });

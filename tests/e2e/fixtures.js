@@ -26,15 +26,21 @@ export const test = base.extend({
 
 export { expect };
 
-export const gameId = page => page.url().split('/').pop();
+export const gameId = page => page.url().match(/\/game\/(\w+)/)[1];
 export const turn = page => page.locator('#turn');
 export const player = (page, color) => page.locator(`.player[data-color="${color}"]`);
 export const state = async page => (await page.request.get(`/api/games/${gameId(page)}`)).json();
 
-export async function startGame(page, button, level) {
+const NAMES = ['Yellow', 'Blue', 'Red', 'Green'];
+
+/** Start a game from the menu. The answers are the ones of the form: level, players, seconds */
+export async function startGame(page, button, answers = {}) {
   await page.goto('/');
   await page.getByRole('button', { name: button }).click();
-  if (level) await page.locator(`[data-level="${level}"]`).click();
+  for (const [name, value] of Object.entries(answers)) await page.locator(`label:has([name="${name}"][value="${value}"])`).click();
+  const inputs = await page.locator('#setup input[type="text"]').all();
+  for (const [i, input] of inputs.entries()) await input.fill(NAMES[i]);
+  await page.getByRole('button', { name: 'Start' }).click();
   await expect(page).toHaveURL(/\/game\/\w{10}$/);
   await expect(page.locator('.player').first()).toBeVisible();
 }
@@ -50,4 +56,20 @@ export async function keys(page, ...list) {
 
 export async function sidewaysOverflow(page) {
   return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+}
+
+/** Change something in the display panel, then close it */
+export async function display(page, ...names) {
+  await page.locator('.screen:not([hidden]) [popovertarget="display"]').click();
+  for (const name of names) await page.locator('#display').getByText(name, { exact: true }).click();
+  await page.keyboard.press('Escape');
+}
+
+/** Yellow walks to the top while Blue walks from side to side. The last turn is left to the test */
+export async function almostWin(page) {
+  const post = (action, data) => page.request.post(`/api/games/${gameId(page)}/${action}`, { data });
+  for (let y = 7; y > 0; y--) {
+    expect((await post('move', { x: 4, y })).status()).toBe(200);
+    await post('move', (await state(page)).moves.find(move => move.x !== 4));
+  }
 }

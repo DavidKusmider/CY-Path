@@ -48,6 +48,14 @@
   --panel: color-mix(in srgb, #201d50 72%, var(--c2));
   --panel-edge: #0a0824;
   --line: color-mix(in srgb, var(--ink) 18%, transparent);
+
+  /* Stained glass */
+  --shadow: color-mix(in srgb, #0c0c2c 84%, var(--c2));
+  --lead: #fff8e8;
+  --lead-dark: #0d0d2b;
+  --facet: #fff;
+  --facet-min: .05;
+  --glow-strength: .5;
 }
 
 [data-theme="light"] {
@@ -59,8 +67,14 @@
   --panel: #fff;
   --panel-edge: color-mix(in srgb, var(--c2) 60%, var(--navy));
   --line: color-mix(in srgb, var(--ink) 20%, transparent);
+
+  --shadow: color-mix(in srgb, #fff 72%, var(--c2));
+  --lead: #241f58;
+  --lead-dark: #2b2560;
+  --facet: #fff;
+  --facet-min: .18;
+  --glow-strength: .25;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  :root { transition: --c1 .6s, --c2 .6s, --c3 .6s; }
-}
+/* The player can turn the animations off. They start off when the system asks for less motion */
+[data-motion="on"] { transition: --c1 .6s, --c2 .6s, --c3 .6s; }

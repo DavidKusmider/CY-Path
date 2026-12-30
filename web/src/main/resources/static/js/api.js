@@ -1,9 +1,16 @@
 // Requests to the server. It checks every action, the page only shows the result
 
+import { t, texts } from './i18n.js';
+
 export class ApiError extends Error {
-  constructor(status, message) {
-    super(message);
+  constructor(status, code) {
+    super(code);
     this.status = status;
+  }
+
+  /** Sentence for the player, in their language */
+  get text() {
+    return t(`error.${this.message}`);
   }
 }
 
@@ -16,22 +23,22 @@ async function request(method, path, body) {
       body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined,
     });
   } catch {
-    throw new ApiError(0, 'The server doesn’t answer. Check your connection and try again.');
+    throw new ApiError(0, 'offline');
   }
   if (response.ok) return response;
-  const message = response.status === 413 ? 'This file is too big to be a CY Path save.'
-    : (await response.json().catch(() => ({}))).error;
-  throw new ApiError(response.status, message ?? 'The server had a problem. Try again.');
+  const code = response.status === 413 ? 'too-big' : (await response.json().catch(() => ({}))).error;
+  throw new ApiError(response.status, `error.${code}` in texts.en ? code : 'unknown');
 }
 
 const json = async (...args) => (await request(...args)).json();
 const at = id => `/${encodeURIComponent(id)}`;
 
 export const api = {
-  create: (mode, level) => json('POST', '', { mode, level }),
+  create: game => json('POST', '', game),
   load: save => json('POST', '/load', { save }),
   get: id => json('GET', at(id)),
-  join: id => json('POST', `${at(id)}/join`),
+  join: (id, name) => json('POST', `${at(id)}/join`, { name }),
+  replay: (id, round) => json('GET', `${at(id)}/replay/${encodeURIComponent(round)}`),
   move: (id, cell) => json('POST', `${at(id)}/move`, cell),
   fence: (id, fence) => json('POST', `${at(id)}/fence`, fence),
   skip: id => json('POST', `${at(id)}/skip`),

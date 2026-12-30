@@ -1,5 +1,8 @@
 package server;
 
+import java.util.List;
+import java.util.Set;
+
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -20,7 +23,12 @@ import abstraction.ComputerPlayer;
 @RestController
 @RequestMapping(path = "/api/games", produces = MediaType.APPLICATION_JSON_VALUE)
 class GameController {
-    record NewGame(Mode mode, String level) {}
+    /** Times that a player can choose for a turn. 0 is a game without a timer */
+    static final Set<Integer> SECONDS = Set.of(0, 30, 60, 120);
+
+    /** The number of players is only read for an online game */
+    record NewGame(Mode mode, String level, Integer players, Integer seconds, List<String> names) {}
+    record Join(String name) {}
     record Move(int x, int y) {}
     record NewFence(String o, int x, int y) {}
     record Save(String save) {}
@@ -33,16 +41,20 @@ class GameController {
 
     @PostMapping
     GameView create(@RequestBody NewGame request, @RequestAttribute String player) {
-        if (request.mode() == null) {
-            throw new GameError(400, "Choose a game mode.");
+        int seconds = request.seconds() == null ? 0 : request.seconds();
+        int players = request.mode() == Mode.FOUR ? 4 : request.mode() == Mode.NET && request.players() != null ? request.players() : 2;
+        if (request.mode() == null || !SECONDS.contains(seconds) || players != 2 && players != 4) {
+            throw new GameError(400, "unreadable");
         }
-        return games.view(games.create(request.mode(), level(request.level()), player), player);
+        ComputerPlayer.Level level = request.mode() == Mode.CPU ? level(request.level()) : null;
+        List<String> names = request.names() == null ? List.of() : request.names();
+        return games.view(games.create(request.mode(), level, players, seconds, names, player), player);
     }
 
     @PostMapping("/load")
     GameView load(@RequestBody Save request, @RequestAttribute String player) {
         if (request.save() == null) {
-            throw new GameError(400, "Choose a file.");
+            throw new GameError(400, "unreadable");
         }
         return games.view(games.load(request.save(), player), player);
     }
@@ -57,10 +69,16 @@ class GameController {
         return ResponseEntity.ok().header("X-Accel-Buffering", "no").body(games.watch(games.get(id), player));
     }
 
+    /** A finished game, turn by turn. Anyone who has the link can watch it */
+    @GetMapping("/{id}/replay/{round}")
+    GameView.Replay replay(@PathVariable String id, @PathVariable int round) {
+        return games.get(id).replay(round);
+    }
+
     @PostMapping("/{id}/join")
-    GameView join(@PathVariable String id, @RequestAttribute String player) {
+    GameView join(@PathVariable String id, @RequestBody Join request, @RequestAttribute String player) {
         Match match = games.get(id);
-        return match.join(player) ? answer(match, player) : games.view(match, player);
+        return match.join(player, request.name()) ? answer(match, player) : games.view(match, player);
     }
 
     @PostMapping("/{id}/move")
@@ -73,7 +91,7 @@ class GameController {
     @PostMapping("/{id}/fence")
     GameView fence(@PathVariable String id, @RequestBody NewFence fence, @RequestAttribute String player) {
         Match match = games.get(id);
-        match.placeFence(player, String.valueOf(fence.o()), fence.x(), fence.y());
+        match.placeFence(player, fence.o(), fence.x(), fence.y());
         return answer(match, player);
     }
 
@@ -96,10 +114,10 @@ class GameController {
     ResponseEntity<String> save(@PathVariable String id, @RequestAttribute String player) {
         Match match = games.get(id);
         if (!match.isPlayer(player)) {
-            throw new GameError(403, "You are watching this game. Only its players can do that.");
+            throw new GameError(403, "watcher");
         }
         if (match.isFinished()) {
-            throw new GameError(409, "This game is finished, so there is nothing to save.");
+            throw new GameError(409, "finished");
         }
         return ResponseEntity.ok().header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"cy-path.json\"").body(match.save());
     }
@@ -110,14 +128,11 @@ class GameController {
     }
 
     private static ComputerPlayer.Level level(String level) {
-        if (level == null) {
-            return null;
-        }
-        return switch (level) {
+        return switch (level == null ? "normal" : level) {
             case "easy" -> ComputerPlayer.Level.EASY;
             case "normal" -> ComputerPlayer.Level.NORMAL;
             case "hard" -> ComputerPlayer.Level.HARD;
-            default -> throw new GameError(400, "The computer is easy, normal or hard.");
+            default -> throw new GameError(400, "unreadable");
         };
     }
 }

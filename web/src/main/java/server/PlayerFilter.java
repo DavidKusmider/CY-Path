@@ -1,6 +1,9 @@
 package server;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Arrays;
@@ -19,12 +22,13 @@ import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * Recognizes a browser with a random id kept in a cookie, and sends the security headers.
- * The id is the only proof that a browser may play a pawn, so the page can't read it and it's never sent to the other players
+ * The id is the only proof that a browser may play a pawn, so the page can't read it.
+ * The rest of the server and the database only know its hash: a stolen database doesn't let anybody play
  */
 @Component
 class PlayerFilter extends OncePerRequestFilter {
     private static final String COOKIE = "cypath_player";
-    private static final int MAX_BODY = 2 * Match.MAX_SAVE_LENGTH;
+    private static final int MAX_BODY = 2 * Position.MAX_SAVE_LENGTH;
 
     private final SecureRandom random = new SecureRandom();
     private final GameSettings settings;
@@ -55,7 +59,7 @@ class PlayerFilter extends OncePerRequestFilter {
                 response.setStatus(413);
                 return;
             }
-            request.setAttribute("player", player(request, response));
+            request.setAttribute("player", hash(player(request, response)));
         }
         chain.doFilter(request, response);
     }
@@ -64,6 +68,14 @@ class PlayerFilter extends OncePerRequestFilter {
     @Override
     protected boolean shouldNotFilterAsyncDispatch() {
         return true;
+    }
+
+    private static String hash(String id) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(id.getBytes(StandardCharsets.US_ASCII)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private String player(HttpServletRequest request, HttpServletResponse response) {

@@ -1,4 +1,6 @@
-import { expect, startGame, test, turn } from './fixtures.js';
+import { texts } from '../../web/src/main/resources/static/js/i18n.js';
+import { names } from '../../web/src/main/resources/static/js/names.js';
+import { display, expect, startGame, test, turn } from './fixtures.js';
 
 const color = page => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--c2').trim());
 
@@ -6,7 +8,7 @@ test('the colors change with the mode, on the menu and in the game', async ({ pa
   await page.goto('/');
   await page.waitForTimeout(700);
   const seen = new Set([await color(page)]);
-  for (const name of ['Two players', 'Four players', 'Against the computer', 'Online with a friend']) {
+  for (const name of ['Two players', 'Four players', 'Against the computer', 'Online with friends']) {
     await page.getByRole('button', { name }).hover();
     await page.waitForTimeout(700);
     seen.add(await color(page));
@@ -17,7 +19,7 @@ test('the colors change with the mode, on the menu and in the game', async ({ pa
 test('the theme is dark first, and the choice is kept', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  await page.locator('#home [data-action="theme"]').click();
+  await display(page, 'Light');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
@@ -54,4 +56,37 @@ test('headers, private files and requests from another site', async ({ request }
     expect((await refused.json()).error).toBeTruthy();
   }
   expect((await request.post('/api/games/load', { data: { save: 'a'.repeat(300_000) } })).status()).toBe(413);
+});
+
+test('both languages have the same texts', () => {
+  const values = text => [...new Set(JSON.stringify(text).match(/\{\w+\}/g))].sort();
+  expect(Object.keys(texts.fr)).toEqual(Object.keys(texts.en));
+  for (const key of Object.keys(texts.en)) expect(values(texts.fr[key]), key).toEqual(values(texts.en[key]));
+  for (const name of Object.values(names).flat()) expect(name.length, name).toBeLessThanOrEqual(20);
+});
+
+test('the language follows the browser, and changes at once', async ({ browser, watch, baseURL }) => {
+  const page = watch(await (await browser.newContext({ baseURL, locale: 'fr-FR' })).newPage());
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Deux joueurs' }).click();
+  // Without a choice, every player has a funny name
+  const drawn = await Promise.all((await page.locator('#setup input[type="text"]').all()).map(input => input.inputValue()));
+  expect(names.fr).toEqual(expect.arrayContaining(drawn));
+  expect(new Set(drawn).size).toBe(2);
+  await page.getByRole('button', { name: 'Commencer' }).click();
+  await expect(turn(page)).toHaveText(`${drawn[0]}, à toi`);
+  await display(page, 'English');
+  await expect(turn(page)).toHaveText(`${drawn[0]}, your turn`);
+  await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+  await expect(page.locator('#acts')).toContainText('Place a fence');
+  await page.reload();
+  await expect(turn(page)).toHaveText(`${drawn[0]}, your turn`);
+});
+
+test('without WebGL, the board is in stained glass', async ({ page }) => {
+  await page.addInitScript(() => { HTMLCanvasElement.prototype.getContext = () => null; });
+  page.expected = /WebGL/;
+  await startGame(page, 'Two players');
+  await expect(page.locator('#game-board svg')).toBeVisible();
+  await expect(turn(page)).toHaveText('Yellow, your turn');
 });

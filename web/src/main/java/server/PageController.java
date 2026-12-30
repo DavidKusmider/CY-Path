@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.GetMapping;
  */
 @Controller
 class PageController {
-    @GetMapping("/game/{id}")
+    @GetMapping({"/game/{id}", "/game/{id}/replay/{round}"})
     String page() {
         return "forward:/index.html";
     }

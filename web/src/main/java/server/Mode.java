@@ -12,10 +12,6 @@ public enum Mode {
     @JsonProperty("four") FOUR,
     /** One player against the computer */
     @JsonProperty("cpu") CPU,
-    /** Two players, each one on their own screen */
-    @JsonProperty("net") NET;
-
-    int nbPlayers() {
-        return this == FOUR ? 4 : 2;
-    }
+    /** Two or four players, each one on their own screen */
+    @JsonProperty("net") NET
 }

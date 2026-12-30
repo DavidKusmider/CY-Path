@@ -1,175 +1,189 @@
 package server;
 
-import java.io.StringReader;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.IntStream;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
-import abstraction.Board;
-import abstraction.ColorPawn;
 import abstraction.ComputerPlayer;
-import abstraction.Fence;
-import abstraction.GameAbstract;
 import abstraction.IncorrectPawnIndexException;
-import abstraction.LoadDataFromJSONFile;
-import abstraction.Orientation;
-import abstraction.Pawn;
-import abstraction.Player;
-import abstraction.Point;
-import abstraction.SaveDataInJSONFile;
 import abstraction.SaveFileFormatInvalidException;
-import server.GameView.Cell;
-import server.GameView.FenceView;
-import server.GameView.PawnView;
+import server.GameView.Step;
 
 /**
- * A game of the engine, and the browsers that play it.
+ * A game, the browsers that play it and its turns.
  * Several requests can come at the same time, so every public method is synchronized
  */
 class Match {
-    static final int SIZE = 9;
-    static final int NB_FENCES = 20;
-    static final int FENCE_LENGTH = 2;
-    static final int MAX_SAVE_LENGTH = 100_000;
-    /** Seat of the computer. A browser has a random id of 32 characters, so it can't take this one */
+    /** Seat of the computer. A browser is known by a hash of 64 characters, so it can't take this one */
     static final String COMPUTER = "computer";
+    static final int MAX_NAME_LENGTH = 20;
+    private static final int MAX_TURNS = 1000;
+    private static final int MAX_PAST_ROUNDS = 10;
+    /** After this number of rounds where nobody plays, the timer stops until somebody comes back */
+    private static final int MAX_IDLE_ROUNDS = 2;
 
-    /** Game of the engine, without interface */
-    private static class EngineGame extends GameAbstract {
-        EngineGame(Player[] players, Map<Integer, Player> pawns) throws Exception {
-            super(players, NB_FENCES, SIZE, SIZE, new HashMap<>(pawns), FENCE_LENGTH);
-        }
-
-        EngineGame(Player[] players, Map<Integer, Player> owners, LoadDataFromJSONFile save) throws Exception {
-            super(players, save.getMaxNbFences(), save.getRows(), save.getColumns(), new HashMap<>(owners), save.getPawns(),
-                    save.getCurrentPawnIndex(), FENCE_LENGTH);
-            getBoard().restoreFences(save.getListFences());
-        }
-
-        @Override
-        public void launch() {}
-
-        void next() {
-            getBoard().clearCurrentPossibleMoves();
-            endPlayerTurn();
+    /** One game from its start to now. The start is a save, or null for a new game */
+    private record Round(int number, String start, String[] names, List<Turn> turns) {
+        Position startPosition() {
+            try {
+                return start == null ? new Position(names.length) : new Position(start);
+            } catch (SaveFileFormatInvalidException e) {
+                throw new IllegalStateException(e);
+            }
         }
     }
 
     final String id;
     final Mode mode;
     final ComputerPlayer.Level level;
+    /** Time to play a turn, or 0 */
+    final int seconds;
     /** Browser that plays each pawn, or null while the seat is free */
     private final String[] seats;
-    private final List<List<Cell>> trails = new ArrayList<>();
-    private EngineGame game;
+    private final List<Round> past = new ArrayList<>();
+    private Round round;
+    private Position position;
     private long version = 1;
-    private int round = 1;
     private Instant lastUse = Instant.now();
+    private Instant deadline;
+    private int idleTurns;
 
-    Match(String id, Mode mode, ComputerPlayer.Level level, String owner) {
+    private Match(String id, Mode mode, ComputerPlayer.Level level, int seconds, String[] seats, Round round) {
         this.id = id;
         this.mode = mode;
         this.level = level;
-        this.seats = new String[mode.nbPlayers()];
-        for (int i = 0; i < seats.length; i++) {
-            seats[i] = i == 0 ? owner : switch (mode) {
-                case CPU -> COMPUTER;
-                case NET -> null;
-                default -> owner;
-            };
+        this.seconds = seconds;
+        this.seats = seats;
+        this.round = round;
+        this.position = round.startPosition();
+    }
+
+    /**
+     * Create a new game
+     *
+     * @param names Names given by the browser that creates the game. Only the first one is used if it plays one pawn
+     */
+    static Match create(String id, Mode mode, ComputerPlayer.Level level, int nbPlayers, int seconds, List<String> names, String owner) {
+        return create(id, mode, level, nbPlayers, seconds, names, owner, null);
+    }
+
+    private static Match create(String id, Mode mode, ComputerPlayer.Level level, int nbPlayers, int seconds, List<String> names, String owner, String start) {
+        String[] seats = new String[nbPlayers];
+        String[] seatNames = new String[nbPlayers];
+        for (int i = 0; i < nbPlayers; i++) {
+            seats[i] = i == 0 || mode == Mode.TWO || mode == Mode.FOUR ? owner : mode == Mode.CPU ? COMPUTER : null;
+            seatNames[i] = owner.equals(seats[i]) ? cleanName(i < names.size() ? names.get(i) : null, i) : null;
         }
-        setGame(newGame(mode.nbPlayers()));
+        return new Match(id, mode, level, seconds, seats, new Round(1, start, seatNames, new ArrayList<>()));
     }
 
     /**
      * Start from a save, made by this server or by the desktop game
      */
     static Match fromSave(String id, String save, String owner) throws SaveFileFormatInvalidException {
-        EngineGame game = read(save);
-        JSONObject json = new JSONObject(save);
-        Mode mode = game.getNbPlayers() == 4 ? Mode.FOUR : Mode.TWO;
-        ComputerPlayer.Level level = null;
-        if (mode == Mode.TWO && json.optJSONObject("computer") instanceof JSONObject computer) {
-            mode = Mode.CPU;
-            level = computer.optEnum(ComputerPlayer.Level.class, "level", ComputerPlayer.Level.NORMAL);
-            Match match = new Match(id, mode, level, owner);
-            if (computer.optInt("pawn", 1) == 0) {
-                match.swapSeats();
+        int nbPlayers = new Position(save).nbPlayers();
+        // The desktop game ignores the part "web", and doesn't write it
+        JSONObject web = new JSONObject(save).optJSONObject("web", new JSONObject());
+        JSONArray saved = web.optJSONArray("names", new JSONArray());
+        List<String> names = new ArrayList<>();
+        for (int i = 0; i < nbPlayers; i++) {
+            names.add(saved.optString(i, null));
+        }
+        int seconds = GameController.SECONDS.contains(web.optInt("seconds")) ? web.optInt("seconds") : 0;
+        int computer = web.optInt("computer", -1);
+        if (nbPlayers == 2 && (computer == 0 || computer == 1)) {
+            ComputerPlayer.Level level = web.optEnum(ComputerPlayer.Level.class, "level", ComputerPlayer.Level.NORMAL);
+            Match match = create(id, Mode.CPU, level, 2, seconds, List.of(cleanName(names.get(1 - computer), 1 - computer)), owner, save);
+            if (computer == 0) {
+                match.nextSeats();
             }
-            match.setGame(game);
             return match;
         }
-        Match match = new Match(id, mode, level, owner);
-        match.setGame(game);
+        return create(id, nbPlayers == 4 ? Mode.FOUR : Mode.TWO, null, nbPlayers, seconds, names, owner, save);
+    }
+
+    /** A name is shown to the other players: one line, without invisible characters */
+    static String cleanName(String name, int seat) {
+        String clean = name == null ? "" : name.replaceAll("[\\p{C}\\p{Z}\\s]+", " ").strip();
+        if (clean.isEmpty()) {
+            return abstraction.ColorPawn.values()[seat].getName();
+        }
+        return clean.codePointCount(0, clean.length()) <= MAX_NAME_LENGTH ? clean : clean.substring(0, clean.offsetByCodePoints(0, MAX_NAME_LENGTH)).strip();
+    }
+
+    // ---- Storage ----
+
+    synchronized String toJSON() {
+        JSONArray rounds = new JSONArray();
+        for (Round r : past) {
+            rounds.put(roundToJSON(r));
+        }
+        rounds.put(roundToJSON(round));
+        JSONObject json = new JSONObject().put("mode", mode.name()).put("seconds", seconds).put("version", version).put("rounds", rounds);
+        if (level != null) {
+            json.put("level", level.name());
+        }
+        JSONArray seatsJSON = new JSONArray();
+        for (String seat : seats) {
+            seatsJSON.put(seat == null ? JSONObject.NULL : seat);
+        }
+        return json.put("seats", seatsJSON).toString();
+    }
+
+    private static JSONObject roundToJSON(Round round) {
+        JSONArray turns = new JSONArray();
+        round.turns.forEach(turn -> turns.put(turn.toJSON()));
+        JSONArray names = new JSONArray();
+        for (String name : round.names) {
+            names.put(name == null ? JSONObject.NULL : name);
+        }
+        JSONObject json = new JSONObject().put("number", round.number).put("names", names).put("turns", turns);
+        return round.start == null ? json : json.put("start", round.start);
+    }
+
+    static Match fromJSON(String id, String text, Instant lastUse) {
+        JSONObject json = new JSONObject(text);
+        List<Round> rounds = new ArrayList<>();
+        for (Object item : json.getJSONArray("rounds")) {
+            JSONObject r = (JSONObject) item;
+            List<Turn> turns = new ArrayList<>();
+            r.getJSONArray("turns").forEach(turn -> turns.add(Turn.fromJSON((JSONArray) turn)));
+            rounds.add(new Round(r.getInt("number"), r.optString("start", null), strings(r.getJSONArray("names")), turns));
+        }
+        Match match = new Match(id, Mode.valueOf(json.getString("mode")), json.optEnum(ComputerPlayer.Level.class, "level"), json.getInt("seconds"),
+                strings(json.getJSONArray("seats")), rounds.removeLast());
+        match.past.addAll(rounds);
+        match.round.turns.forEach(match.position::play);
+        match.version = json.getLong("version");
+        match.lastUse = lastUse;
         return match;
     }
 
-    private static EngineGame newGame(int nbPlayers) {
-        try {
-            Player[] players = players(nbPlayers);
-            return new EngineGame(players, owners(players));
-        } catch (Exception e) {
-            throw new IllegalStateException(e);
-        }
-    }
-
-    private static EngineGame read(String save) throws SaveFileFormatInvalidException {
-        if (save.length() > MAX_SAVE_LENGTH) {
-            throw new SaveFileFormatInvalidException();
-        }
-        try {
-            LoadDataFromJSONFile loader = new LoadDataFromJSONFile();
-            loader.read(new StringReader(save));
-            Player[] players = players(loader.getPawns().length);
-            return new EngineGame(players, owners(players), loader);
-        } catch (SaveFileFormatInvalidException e) {
-            throw e;
-        } catch (Exception e) {
-            throw new SaveFileFormatInvalidException();
-        }
-    }
-
-    private static Player[] players(int nbPlayers) {
-        return IntStream.range(0, nbPlayers).mapToObj(i -> new Player(ColorPawn.values()[i].getName())).toArray(Player[]::new);
-    }
-
-    private static Map<Integer, Player> owners(Player[] players) {
-        Map<Integer, Player> owners = new HashMap<>();
-        for (int i = 0; i < players.length; i++) {
-            owners.put(i, players[i]);
-        }
-        return owners;
-    }
-
-    private void setGame(EngineGame game) {
-        this.game = game;
-        trails.clear();
-        for (Pawn pawn : pawns()) {
-            trails.add(new ArrayList<>(List.of(cell(pawn.getPosition()))));
-        }
+    private static String[] strings(JSONArray json) {
+        return IntStream.range(0, json.length()).mapToObj(i -> json.isNull(i) ? null : json.getString(i)).toArray(String[]::new);
     }
 
     // ---- Players ----
 
-    /** Take the free seat of an online game. Do nothing if the browser already plays */
-    synchronized boolean join(String player) {
-        touch();
-        if (!seatsOf(player).isEmpty()) {
+    /** Take a free seat of an online game. Do nothing if the browser already plays */
+    synchronized boolean join(String player, String name) {
+        if (isPlayer(player)) {
             return false;
         }
         for (int i = 0; i < seats.length; i++) {
             if (seats[i] == null) {
                 seats[i] = player;
-                version++;
+                round.names[i] = cleanName(name, i);
+                changed();
                 return true;
             }
         }
-        throw new GameError(409, "This game already has two players. Ask your friend for a new link.");
+        throw new GameError(409, "seats");
     }
 
     synchronized List<Integer> seatsOf(String player) {
@@ -180,8 +194,20 @@ class Match {
         return !seatsOf(player).isEmpty();
     }
 
+    int nbSeats() {
+        return seats.length;
+    }
+
+    synchronized boolean isTaken(int seat) {
+        return seats[seat] != null;
+    }
+
     synchronized boolean isComputerTurn() {
-        return winner() == -1 && COMPUTER.equals(seats[game.getCurrentPawnIndex()]);
+        return !isFinished() && COMPUTER.equals(seats[position.current()]);
+    }
+
+    synchronized boolean isFinished() {
+        return position.winner() != -1;
     }
 
     synchronized Instant lastUse() {
@@ -192,215 +218,207 @@ class Match {
         return version;
     }
 
-    // ---- Actions. The rules are the ones of the engine ----
-
-    synchronized void move(String player, int x, int y) {
-        int pawn = checkTurn(player);
-        if (!movePawn(pawn, new Point(x, y))) {
-            throw new GameError(422, "The pawn can't go to this cell.");
-        }
-        endTurn();
+    private int missing() {
+        return (int) IntStream.range(0, seats.length).filter(i -> seats[i] == null).count();
     }
 
-    synchronized void placeFence(String player, String orientation, int x, int y) {
-        int pawn = checkTurn(player);
-        if (pawn(pawn).getAvailableFences() == 0) {
-            throw new GameError(422, "You have no fence left.");
+    // ---- Turns. The rules are the ones of the engine ----
+
+    synchronized void move(String player, int x, int y) {
+        checkTurn(player);
+        play(Turn.move(x, y), "move");
+    }
+
+    synchronized void placeFence(String player, String o, int x, int y) {
+        checkTurn(player);
+        if (!"h".equals(o) && !"v".equals(o)) {
+            throw new GameError(400, "unreadable");
         }
-        if (!place(pawn, fence(orientation, x, y))) {
-            throw new GameError(422, "A fence can't go there. It can't cross another one, or close the last path of a player.");
+        if (position.pawn(position.current()).getAvailableFences() == 0) {
+            throw new GameError(422, "no-fence");
         }
-        endTurn();
+        play(Turn.fence(o, x, y), "fence");
     }
 
     /** A turn is only skipped by a player who can't move */
     synchronized void skip(String player) {
         checkTurn(player);
-        if (!moves().isEmpty()) {
-            throw new GameError(422, "You can still move, so you can't skip your turn.");
-        }
-        endTurn();
+        play(Turn.of(Turn.Type.SKIP), "skip");
     }
 
-    /** Play again with the same players. The other one starts */
+    private void play(Turn turn, String error) {
+        if (round.turns.size() >= MAX_TURNS) {
+            throw new GameError(409, "too-long");
+        }
+        if (!position.play(turn)) {
+            throw new GameError(422, error);
+        }
+        round.turns.add(turn);
+        idleTurns = turn.type() == Turn.Type.TIMEOUT ? idleTurns + 1 : 0;
+        changed();
+    }
+
+    /** Play again with the same players. The next one starts */
     synchronized void rematch(String player) {
         if (!isPlayer(player)) {
-            throw new GameError(403, "You are watching this game. Only its players can do that.");
+            throw new GameError(403, "watcher");
         }
-        if (winner() == -1) {
-            throw new GameError(409, "This game isn't finished.");
+        if (!isFinished()) {
+            throw new GameError(409, "unfinished");
         }
-        swapSeats();
-        setGame(newGame(mode.nbPlayers()));
-        round++;
-        touch();
+        past.add(round);
+        if (past.size() > MAX_PAST_ROUNDS) {
+            past.removeFirst();
+        }
+        round = new Round(round.number + 1, null, round.names.clone(), new ArrayList<>());
+        nextSeats();
+        position = round.startPosition();
+        changed();
+    }
+
+    /** Everybody takes the seat of the player before, with their name */
+    private void nextSeats() {
+        String seat = seats[0];
+        String name = round.names[0];
+        for (int i = 1; i < seats.length; i++) {
+            seats[i - 1] = seats[i];
+            round.names[i - 1] = round.names[i];
+        }
+        seats[seats.length - 1] = seat;
+        round.names[seats.length - 1] = name;
+    }
+
+    private void checkTurn(String player) {
+        if (!isPlayer(player)) {
+            throw new GameError(403, "watcher");
+        }
+        if (isFinished()) {
+            throw new GameError(409, "finished");
+        }
+        if (missing() > 0) {
+            throw new GameError(409, "waiting");
+        }
+        if (!player.equals(seats[position.current()])) {
+            throw new GameError(409, "not-your-turn");
+        }
+    }
+
+    private void changed() {
         version++;
+        lastUse = Instant.now();
+        deadline = null;
     }
 
-    private void swapSeats() {
-        if (seats.length == 2) {
-            String first = seats[0];
-            seats[0] = seats[1];
-            seats[1] = first;
-        }
-    }
+    // ---- Computer ----
 
-    /** Copy of the game, on which the computer can think while the browsers read the original */
-    synchronized String save() {
-        Board board = game.getBoard();
-        JSONObject json = new SaveDataInJSONFile(board.getNbRows(), board.getNbCols(), board.getFencesArray(), game.getNbMaxTotalFences(),
-                board.getPawnsArray(), game.getCurrentPawnIndex()).toJSON();
-        if (mode == Mode.CPU) {
-            // The desktop game ignores this part
-            json.put("computer", new JSONObject().put("level", level.name()).put("pawn", COMPUTER.equals(seats[0]) ? 0 : 1));
-        }
-        return json.toString(2);
-    }
-
-    synchronized boolean isFinished() {
-        return winner() != -1;
-    }
-
-    /** Find the action of the computer, without keeping the game locked */
+    /** Find the action of the computer on a copy, without keeping the game locked */
     ComputerPlayer.Action think(ComputerPlayer computer) {
         try {
-            EngineGame copy = read(save());
-            return computer.choose(copy.getBoard(), copy.getCurrentPawnIndex());
+            Position copy = new Position(positionSave());
+            return computer.choose(copy.board(), copy.current());
         } catch (SaveFileFormatInvalidException | IncorrectPawnIndexException e) {
             throw new IllegalStateException(e);
         }
     }
 
+    private synchronized String positionSave() {
+        return position.save().toString();
+    }
+
     /** Play the action of the computer, unless the game changed while it was thinking */
-    synchronized void playComputer(ComputerPlayer.Action action, long expectedVersion) {
+    synchronized boolean playComputer(ComputerPlayer.Action action, long expectedVersion) {
         if (version != expectedVersion || !isComputerTurn()) {
-            return;
+            return false;
         }
-        int pawn = game.getCurrentPawnIndex();
         if (action.move() != null) {
-            movePawn(pawn, action.move());
+            play(Turn.move(action.move().getX(), action.move().getY()), "move");
         } else if (action.fence() != null) {
-            place(pawn, action.fence());
+            var fence = Position.fence(action.fence());
+            play(Turn.fence(fence.o(), fence.x(), fence.y()), "fence");
+        } else {
+            play(Turn.of(Turn.Type.SKIP), "skip");
         }
-        endTurn();
+        return true;
     }
 
-    private int checkTurn(String player) {
-        touch();
-        if (!isPlayer(player)) {
-            throw new GameError(403, "You are watching this game. Only its players can do that.");
+    // ---- Timer ----
+
+    /**
+     * Start the timer of the current turn, if this game has one and if it doesn't run yet
+     *
+     * @return Time when the turn is lost, or null
+     */
+    synchronized Instant startClock(Duration margin) {
+        boolean runs = seconds > 0 && !isFinished() && missing() == 0 && !isComputerTurn() && idleTurns < MAX_IDLE_ROUNDS * seats.length;
+        if (!runs || deadline != null) {
+            return null;
         }
-        if (winner() != -1) {
-            throw new GameError(409, "This game is finished.");
-        }
-        if (isWaiting()) {
-            throw new GameError(409, "Your friend isn't here yet.");
-        }
-        int pawn = game.getCurrentPawnIndex();
-        if (!player.equals(seats[pawn])) {
-            throw new GameError(409, "It isn't your turn.");
-        }
-        return pawn;
+        deadline = Instant.now().plusSeconds(seconds).plus(margin);
+        return deadline;
     }
 
-    private boolean movePawn(int pawn, Point point) {
-        try {
-            boolean moved = game.getBoard().movePawn(pawn, point);
-            if (moved) {
-                trails.get(pawn).add(cell(point));
-            }
-            return moved;
-        } catch (IncorrectPawnIndexException e) {
-            throw new IllegalStateException(e);
+    synchronized void stopClock() {
+        deadline = null;
+    }
+
+    /** The current player was too slow. Nothing happens if they played in the meantime */
+    synchronized boolean timeout(long expectedVersion, Instant expectedDeadline) {
+        if (version != expectedVersion || !expectedDeadline.equals(deadline) || round.turns.size() >= MAX_TURNS) {
+            return false;
         }
+        play(Turn.of(Turn.Type.TIMEOUT), "skip");
+        return true;
     }
 
-    private boolean place(int pawn, Fence fence) {
-        try {
-            return game.getBoard().placeFence(pawn, fence);
-        } catch (IncorrectPawnIndexException e) {
-            throw new IllegalStateException(e);
-        }
-    }
+    // ---- What the browsers see ----
 
-    private void endTurn() {
-        if (winner() == -1) {
-            game.next();
-        }
-        version++;
-    }
-
-    private void touch() {
-        lastUse = Instant.now();
-    }
-
-    // ---- View ----
-
-    synchronized GameView view(String player, boolean away) {
-        Board board = game.getBoard();
+    synchronized GameView view(String player, List<Integer> away) {
         List<Integer> you = seatsOf(player);
-        boolean canPlay = !isWaiting() && winner() == -1 && you.contains(game.getCurrentPawnIndex());
-        List<PawnView> pawns = new ArrayList<>();
-        for (Pawn pawn : pawns()) {
-            Point position = pawn.getPosition();
-            pawns.add(new PawnView(pawn.getColor().name().toLowerCase(), pawn.getStartingSide().getOpposite().name().toLowerCase(),
-                    position.getX(), position.getY(), pawn.getAvailableFences(), game.getNbMaxTotalFences() / game.getNbPlayers(),
-                    board.getDistanceToGoal(pawn), List.copyOf(trails.get(pawn.getId()))));
+        boolean canPlay = missing() == 0 && !isFinished() && you.contains(position.current());
+        Long remaining = deadline == null ? null : Math.clamp(Duration.between(Instant.now(), deadline).toMillis(), 0, seconds * 1000L);
+        return new GameView(id, mode, levelName(), seconds, remaining, version, round.number, position.board().getNbCols(), position.board().getNbRows(),
+                position.current(), position.winner(), you, missing(), away,
+                !round.turns.isEmpty() && round.turns.getLast().type() == Turn.Type.TIMEOUT, position.pawns(round.names), position.fences(),
+                canPlay ? position.moves() : List.of(), canPlay ? position.spots() : List.of());
+    }
+
+    /** Every position of a finished game */
+    synchronized GameView.Replay replay(int number) {
+        Round wanted = number == round.number ? round : past.stream().filter(r -> r.number == number).findFirst().orElse(null);
+        if (wanted == null) {
+            throw new GameError(404, "gone");
         }
-        return new GameView(id, mode, level == null ? null : level.name().toLowerCase(), version, round, board.getNbCols(), board.getNbRows(),
-                game.getCurrentPawnIndex(), winner(), you, isWaiting(), away, pawns, board.getFences().stream().map(Match::fenceView).toList(),
-                canPlay ? moves() : List.of(),
-                canPlay && game.getCurrentPawn().getAvailableFences() > 0
-                        ? board.listPossibleFences().stream().map(Match::fenceView).toList() : List.of());
-    }
-
-    private boolean isWaiting() {
-        for (String seat : seats) {
-            if (seat == null) {
-                return true;
-            }
+        if (wanted == round && !isFinished()) {
+            throw new GameError(409, "unfinished");
         }
-        return false;
-    }
-
-    private int winner() {
-        return game.getBoard().getWinner();
-    }
-
-    private List<Cell> moves() {
-        return game.getBoard().listPossibleMoves(game.getCurrentPawn().getPosition()).stream().map(Match::cell).toList();
-    }
-
-    private Pawn[] pawns() {
-        Pawn[] pawns = new Pawn[game.getNbPlayers()];
-        for (int i = 0; i < pawns.length; i++) {
-            pawns[i] = pawn(i);
+        Position replayed = wanted.startPosition();
+        List<Step> steps = new ArrayList<>();
+        steps.add(step(null, replayed, wanted));
+        for (Turn turn : wanted.turns) {
+            replayed.play(turn);
+            steps.add(step(turn, replayed, wanted));
         }
-        return pawns;
+        return new GameView.Replay(id, mode, levelName(), number, replayed.board().getNbCols(), replayed.board().getNbRows(), steps);
     }
 
-    private Pawn pawn(int i) {
-        try {
-            return game.getBoard().getPawn(i);
-        } catch (IncorrectPawnIndexException e) {
-            throw new IllegalStateException(e);
+    private static Step step(Turn turn, Position position, Round round) {
+        return new Step(turn, position.current(), position.winner(), position.pawns(round.names), position.fences());
+    }
+
+    /** File for the player. The desktop game can load it too */
+    synchronized String save() {
+        JSONArray names = new JSONArray();
+        for (String name : round.names) {
+            names.put(name == null ? "" : name);
         }
+        JSONObject web = new JSONObject().put("names", names).put("seconds", seconds);
+        if (mode == Mode.CPU) {
+            web.put("level", level.name()).put("computer", COMPUTER.equals(seats[0]) ? 0 : 1);
+        }
+        return position.save().put("web", web).toString(2);
     }
 
-    private static Fence fence(String orientation, int x, int y) {
-        Orientation value = switch (orientation) {
-            case "h" -> Orientation.HORIZONTAL;
-            case "v" -> Orientation.VERTICAL;
-            default -> throw new GameError(400, "A fence is either horizontal or vertical.");
-        };
-        return new Fence(FENCE_LENGTH, value, new Point(x, y));
-    }
-
-    private static Cell cell(Point point) {
-        return new Cell(point.getX(), point.getY());
-    }
-
-    private static FenceView fenceView(Fence fence) {
-        return new FenceView(fence.getOrientation() == Orientation.HORIZONTAL ? "h" : "v", fence.getStart().getX(), fence.getStart().getY());
+    private String levelName() {
+        return level == null ? null : level.name().toLowerCase();
     }
 }
