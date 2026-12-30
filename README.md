@@ -6,7 +6,9 @@ The corridor game (Quoridor) in Java, in a browser or on the desktop.
 
 CY Path started as a student game written in Java with JavaFX. It now has two versions that share the same rules:
 
-- **Web**: a 3D board that turns to the player who plays. Two or four players on one screen, against the computer (three levels), or online with a friend.
+- **Web**: two or four players on one screen, against the computer (three levels), or online with one or three friends. In English and in French.
+    - The board is a toy box in 3D that turns to the player who plays, the same one seen from above, or a stained glass in 2D lit by the pawn that plays. The "Display" panel changes it at any moment, and turns the animations off.
+    - Each turn can have a time limit, and a finished game can be watched again, turn by turn.
 - **Desktop**: the JavaFX window and the console mode, for two or four players.
 
 A game saved in one version can be loaded in the other.
@@ -46,7 +48,9 @@ mvn package
 java -jar web/target/cypath-web.jar
 ```
 
-The server keeps the games in memory: they are lost when it restarts. Use "Save" to keep one.
+The games are in one database file, so they survive a restart. It's in the volume `cypath_data` with Docker, and in the folder `data` without it (set `DATA_DIR` to change it). A game that nobody touches for 30 days is deleted.
+
+A game online works with its link: anyone who has it can take a free seat, or watch. The address must be one that your friends can open, so `localhost` isn't enough.
 
 ## Run the desktop version
 

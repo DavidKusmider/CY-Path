@@ -10,6 +10,8 @@ services:
       - "${BIND:-127.0.0.1}:${PORT:-8080}:8080"
     environment:
       SECURE_COOKIES: ${SECURE_COOKIES:-false}
+    volumes:
+      - data:/data
     read_only: true
     tmpfs:
       - /tmp
@@ -18,3 +20,7 @@ services:
     security_opt:
       - no-new-privileges:true
     mem_limit: 512m
+
+# The games. "docker compose down" keeps them, "docker compose down -v" deletes them
+volumes:
+  data:
