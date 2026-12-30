@@ -1,0 +1,8 @@
+# Nothing goes in the image, except this list
+*
+!pom.xml
+!engine/pom.xml
+!engine/src
+!desktop/pom.xml
+!web/pom.xml
+!web/src

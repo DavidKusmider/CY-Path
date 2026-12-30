@@ -1,11 +1,15 @@
-# CY-Path
+# CY Path
 
-The Quoridor game in java
+The corridor game (Quoridor) in Java, in a browser or on the desktop.
 
 ## Description
 
-CY-Path is a student game project developed in Java. It uses JavaFX for the graphics. 
-Quoridor can be played by either 2 or 4 players.
+CY Path started as a student game written in Java with JavaFX. It now has two versions that share the same rules:
+
+- **Web**: a 3D board that turns to the player who plays. Two or four players on one screen, against the computer (three levels), or online with a friend.
+- **Desktop**: the JavaFX window and the console mode, for two or four players.
+
+A game saved in one version can be loaded in the other.
 
 ## Authors
 
@@ -15,42 +19,47 @@ Quoridor can be played by either 2 or 4 players.
 * KUSMIDER David
 * MENEUST Robin
 
-## Important
+## Structure
 
-- Please note that CYPath.jar needs to be with the lib directory in target, or you need to specify the libraries location (look at the sections below) whereas CYPathStandalone.jar doesn't
-- The jar executables can be found in the GitHub action of this project (Continuous Integration) in the summary of a commit, in the artifacts section
+| Folder | Content |
+| --- | --- |
+| `engine` | Rules, computer player and save files. No interface |
+| `desktop` | JavaFX window and console mode |
+| `web` | Spring Boot server and the site (`src/main/resources/static`) |
+| `tests/e2e` | Tests in a real browser, with Playwright |
+| `tools/vendor` | Copies three.js and the fonts into the site |
 
-## Installation
+## Run the web version
 
-- Java must be installed (was tested on Java 19.0.2)
-- JavaFX must be installed (JDK version) (was tested on 17.0.7)
-- Maven is required to compile (was tested on 3.9.2)
-- org.json is required for saving and loading files
+With Docker:
 
-Change `19` to your JDK version in pom.xml at the line :
-`<java.version>19</java.version>`
+```bash
+docker compose up -d --build
+```
 
-Change `17.0.7` to your JavaFX version in pom.xml at the line :
-`<javafx.version>17.0.7</javafx.version>`
+Then open <http://localhost:8080>. Only this computer can open the site. To change the port or open it to your network, copy `.env.example` to `.env` and edit it.
 
+Without Docker, with Java 21 or later and Maven:
 
-## Compile and generate jar executable
+```bash
+mvn package
+java -jar web/target/cypath-web.jar
+```
 
-`mvn clean prepare-package jar:jar package` to create the executables .jar (CYPathStandalone contains JavaFX and the other libraries, for the system that built it)
+The server keeps the games in memory: they are lost when it restarts. Use "Save" to keep one.
 
-or just `mvn clean prepare-package jar:jar` to create the not standalone executable .jar
+## Run the desktop version
 
-## Execution
+With Java 21 or later and Maven:
 
-`mvn clean javafx:run` (use maven)
+```bash
+mvn package
+java -jar desktop/target/CYPathStandalone.jar
+```
 
-or
+This jar contains JavaFX for the system that built it, so build it on the system where you play. GitHub Actions also builds it for Windows and Linux: open a run of the workflow and look at its artifacts.
 
-`java --module-path LIB_PATH --add-modules MODULES -jar CYPath.jar` and change LIB_PATH with the lib/ folder of javafx and the other requirements. And LIBRARIES with the modules names (javafx.controls, ...)
-
-or `java -jar target/CYPathStandalone.jar` : it may not work since it's not made specifically for your system configuration
-
-## How to play
+## How to play on the desktop
 
 When you launch the application you can either press 'w' to open a JavaFX window or play in console mode by pressing 'c'.
 To skip this question, add `window` or `console` at the end of the command. Without a terminal, the window opens directly.
@@ -108,13 +117,20 @@ To play you must write in the console your answer when a question is asked. We h
 
 ## Tests
 
-`mvn test` runs the tests of the rules and of the save files.
+```bash
+mvn test
+```
+
+runs the tests of the rules, the computer, the save files and the server.
+
+```bash
+npm ci
+npx playwright install chromium
+npm test
+```
+
+runs the tests in a real browser, on `web/target/cypath-web.jar`. Set `BASE_URL` to test a server that already runs, for instance the Docker one.
 
 ## Documentation
 
-Use `mvn javadoc:jar` to generate the Javadoc in `target/`.
-Extract the jar archive and open index.html to read the documentation.
-
-## Clean generated binaries and files
-
-To clean the `target` folder, use `mvn clean`
+`mvn javadoc:javadoc` writes the Javadoc of each module in its `target` folder.

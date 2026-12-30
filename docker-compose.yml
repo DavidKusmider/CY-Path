@@ -1,0 +1,20 @@
+name: cypath
+
+services:
+  web:
+    build: .
+    image: cypath-web
+    restart: unless-stopped
+    # Only this computer can open the site. Set BIND=0.0.0.0 in .env to open it to the network
+    ports:
+      - "${BIND:-127.0.0.1}:${PORT:-8080}:8080"
+    environment:
+      SECURE_COOKIES: ${SECURE_COOKIES:-false}
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m

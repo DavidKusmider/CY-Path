@@ -21,18 +21,18 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
-    - name: Set up JDK 19
+    - name: Set up JDK 21
       uses: actions/setup-java@v4
       with:
-        java-version: '19'
+        java-version: '21'
         distribution: 'temurin'
         cache: maven
     - name: Build with Maven
-      run: mvn clean prepare-package jar:jar package javadoc:jar --file pom.xml
-    - run: mkdir staging_windows && cp target/*.jar staging_windows
+      run: mvn -B package
+    - run: mkdir staging_windows && cp desktop/target/CYPathStandalone.jar web/target/cypath-web.jar staging_windows
     - uses: actions/upload-artifact@v4
       with:
-        name: Package_windows_JDK_19
+        name: Package_windows_JDK_21
         path: staging_windows
         
   build_ubuntu:
@@ -41,16 +41,16 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
-    - name: Set up JDK 19
+    - name: Set up JDK 21
       uses: actions/setup-java@v4
       with:
-        java-version: '19'
+        java-version: '21'
         distribution: 'temurin'
         cache: maven
     - name: Build with Maven
-      run: mvn clean prepare-package jar:jar package javadoc:jar --file pom.xml
-    - run: mkdir staging_ubuntu && cp target/*.jar staging_ubuntu
+      run: mvn -B package
+    - run: mkdir staging_ubuntu && cp desktop/target/CYPathStandalone.jar web/target/cypath-web.jar staging_ubuntu
     - uses: actions/upload-artifact@v4
       with:
-        name: Package_ubuntu_JDK_19
+        name: Package_ubuntu_JDK_21
         path: staging_ubuntu
